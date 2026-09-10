@@ -37,6 +37,7 @@ required repository state and submission details.
 - [Project Briefs](https://bight.light-laboratory.org/project-documentation/projects/index.html) — becomes available after the Week 1 lecture
 - [Project Setup Guide](https://bight.light-laboratory.org/project-documentation/student/index.html?step=3) — repository setup, `uv`, CI, pre-commit, data expectations
 - [Project Management 101](https://bight.light-laboratory.org/project-documentation/student/index.html?step=2) — team roles, scope control, workflow
+- Key project decisions — record them in [`docs/decision-log.md`](docs/decision-log.md)
 - [Milestone 1 instructions](https://bight.light-laboratory.org/project-documentation/student/index.html?step=6)
 - [Milestone 2 instructions](https://bight.light-laboratory.org/project-documentation/student/index.html?step=7)
 - [Project Rubrics](https://bight.light-laboratory.org/project-documentation/student/index.html?step=10)

@@ -11,7 +11,7 @@ it above the previous entry, keeping the most recent decision first.
 
 ## Template
 
-### <YYYY-MM-DD>
+### YYYY-MM-DD
 
 - **Decision:** <short title of the decision>
 - **Context:** <what led to this decision — the situation, constraint, or problem behind it>

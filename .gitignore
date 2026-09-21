@@ -237,3 +237,6 @@ data/*
 # Generated outputs (keep the README)
 outputs/*
 !outputs/README.md
+
+# macOS
+.DS_Store

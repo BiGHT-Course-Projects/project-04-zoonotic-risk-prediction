@@ -8,6 +8,25 @@ Short description of the project, its intended users, and what it will do.
 - Alexis Rufer
 - Tanguy Vésy
 
+## Local Health Check
+
+After installing uv, open a terminal in the project folder and run the following commands to install dependencies and run the project checks.
+
+```bash
+uv sync
+uv run pre-commit run --all-files
+uv run ruff format --check .
+uv run ruff check .
+uv run pyright
+uv run pytest
+```
+
+For contributors, enable automatic checks before commits (only once per clone):
+
+```bash
+uv run pre-commit install
+```
+
 ## Getting Started
 
 This repository is the shared starting point for your course project. It is provided

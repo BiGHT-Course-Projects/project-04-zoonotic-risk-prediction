@@ -1,12 +1,12 @@
-# <Project Name>
+# AI-Powered Disease Risk Prediction System For Zoonotic Disease Outbreaks
 
 Short description of the project, its intended users, and what it will do.
 
 ## Team
 
-- Member 1
-- Member 2
-- Member 3
+- Luca Reiter
+- Alexis Rufer
+- Tanguy Vésy
 
 ## Getting Started
 

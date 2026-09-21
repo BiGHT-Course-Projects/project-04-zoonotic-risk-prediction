@@ -1,0 +1,3 @@
+name: replace_with_dataset_name
+input_path: data/raw
+target_column: replace_with_target_column

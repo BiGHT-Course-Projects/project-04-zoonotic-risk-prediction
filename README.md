@@ -1,12 +1,31 @@
-# <Project Name>
+# AI-Powered Disease Risk Prediction System For Zoonotic Disease Outbreaks
 
 Short description of the project, its intended users, and what it will do.
 
 ## Team
 
-- Member 1
-- Member 2
-- Member 3
+- Luca Reiter
+- Alexis Rufer
+- Tanguy Vésy
+
+## Local Health Check
+
+After installing uv, open a terminal in the project folder and run the following commands to install dependencies and run the project checks.
+
+```bash
+uv sync
+uv run pre-commit run --all-files
+uv run ruff format --check .
+uv run ruff check .
+uv run pyright
+uv run pytest
+```
+
+For contributors, enable automatic checks before commits (only once per clone):
+
+```bash
+uv run pre-commit install
+```
 
 ## Getting Started
 

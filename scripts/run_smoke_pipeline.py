@@ -7,7 +7,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 OUTPUT_DIR = BASE_DIR / "outputs"
 
 dummy_data_path = BASE_DIR / "data" / "dummy_data.csv"
-output_path = OUTPUT_DIR / "predictions.csv"
+output_path = OUTPUT_DIR / "dummy_predictions.csv"
 
 # read dummy data
 df = pd.read_csv(dummy_data_path)

@@ -1,12 +1,14 @@
 # AI-Powered Disease Risk Prediction System For Zoonotic Disease Outbreaks
 
-Short description of the project, its intended users, and what it will do.
+This project develops a machine-learning model that assigns a West Nile fever risk level to geographical areas. It combines available human, animal, and environmental data to identify areas that may require increased public-health surveillance.
+
+The model is intended to support researchers and public-health teams by providing an accessible risk estimate. It is not intended to replace official surveillance systems or clinical decision-making.
 
 ## Team
 
-- Luca Reiter
-- Alexis Rufer
-- Tanguy Vésy
+- Luca Reiter, luca.reiter@epfl.ch
+- Alexis Rufer, alexis.rufer@epfl.ch
+- Tanguy Vésy, tanguy.vesy@epfl.ch
 
 ## Local Health Check
 
@@ -27,27 +29,41 @@ For contributors, enable automatic checks before commits (only once per clone):
 uv run pre-commit install
 ```
 
-## Getting Started
+## Run the Smoke Pipeline
 
-This repository is the shared starting point for your course project. It is provided
-at the beginning of the semester and is identical for every team.
+The current smoke pipeline checks that the project can load data, make a simple prediction, and save an output file. It uses the fictional dataset in `data/dummy_data.csv`.
 
-It currently contains only documentation placeholders. Your team builds the complete
-project setup during Milestone 1:
+## How to Test
 
-- `pyproject.toml` with `uv`-managed, locked dependencies;
-- automated formatting and linting with `ruff`;
-- `pre-commit` configuration;
-- CI that runs formatting checks, linting, type checks with `pyright`, and tests;
-- source-code structure, unit tests, and a minimal executable pipeline;
-- configuration separated from code;
-- data instructions, licensing, and provenance.
+Run the smoke pipeline from the repository root:
 
-See [your project brief] and the course's [Milestone 1 instructions] for the
-required repository state and submission details.
+```bash
+uv run python scripts/run_smoke_pipeline.py
+```
 
-[your project brief]: https://bight.light-laboratory.org/project-documentation/projects/index.html
-[Milestone 1 instructions]: https://bight.light-laboratory.org/project-documentation/student/index.html?step=6
+Check that `outputs/predictions.csv` has been created and contains the dummy predictions.
+
+The data are fictional. The model simply copies the current week's human case count as the prediction for the next week.
+
+## Data
+
+The current smoke pipeline uses fictional data stored in `data/dummy_data.csv`.
+This dataset is included so every contributor can run the same example.
+
+Information about future data sources, licensing, and provenance is available in:
+
+- [`data/README.md`](data/README.md)
+- [`data/data-provenance.md`](data/data-provenance.md)
+- [`data/DATASET_LICENSE.md`](data/DATASET_LICENSE.md)
+
+## Current Limitations
+
+- The current dataset is fictional and is only used to verify that the pipeline runs.
+- The baseline model copies the current week's human case count as the next week's prediction.
+- The model has not yet been evaluated with real-world data.
+- The system is not intended for clinical decision-making or to replace official surveillance systems.
+
+
 
 ## Where To Find Things
 

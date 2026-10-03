@@ -25,3 +25,63 @@
 - **Options considered:** Start development without a defined structure; keep all responsibilities fully shared; create a project structure and assign leads.
 - **Rationale:** A clear architecture and task ownership reduce duplicated work and improve collaboration.
 - **Impact / follow-up:** Use the `src/`, `data/`, `configs/`, `outputs/`, `tests/`, and `docs/` folders. Alexis leads data preparation, Luca leads modelling, and Tanguy leads the interface, while everyone contributes across tasks.
+
+---
+
+### 2026-10-2
+
+- **Decision:** This log is to complete and explain decisions that were not clear enough in our millestone 1 submission:
+1. Data exploration, dataset selection, and preprocessing
+
+The limited amount of detailed data exploration and preprocessing described in Milestone 1 was intentional. A central research challenge of our project is precisely the integration of heterogeneous human, animal, and environmental data. We therefore consider dataset selection, exploration, and harmonization to be a core part of the project rather than merely a preprocessing step before the modelling stage.
+
+At this stage, we had identified and investigated a large number of potential data sources and made initial assumptions about their characteristics, such as the expected predominance of zero or low case counts. However, the exact preprocessing pipeline depends on the actual spatial and temporal resolutions, missingness, reporting delays, and coverage of the selected datasets. We therefore planned to perform this detailed analysis during the first 4 weeks of the project, as explicitly reflected in our work plan.
+
+2. Model selection
+
+We deliberately did not commit to a specific final model before completing the data exploration. In particular, the final prediction target itself had not yet been fixed: we were considering predicting future human case counts as a regression problem, with risk-level classification as a possible alternative.
+
+Consequently, we considered it premature to make a definitive model choice before understanding the target and the available data. Our current leading hypothesis is a tree-based boosting approach such as XGBoost, LightGBM, or CatBoost, but we want to compare this with simpler baselines and finalize the model choice based on the characteristics of the data and the prediction task.
+
+3. Evaluation metrics
+
+For the same reason, we did not intend to define the final evaluation metric before finalizing the prediction target. MAE was proposed as a straightforward provisional metric for the case-count regression formulation, not as a definitive choice. We do not understand the concern that MAE would be invalid because our target cannot take negative values. MAE is based on the absolute difference between predicted and observed values, so non-negative case counts do not make it invalid.
+
+We expect the final metric to be selected after examining the target distribution and the project's actual notion of predictive usefulness. In particular, the expected strong imbalance between zero/low-count observations and elevated case counts may require weighting, complementary metrics, or reporting performance separately across different case-count regimes. We therefore intend to revisit this choice during data exploration.
+
+4. Geographical scope
+
+Our current datasets provide coverage across Europe, so our ideal objective would be to cover the whole of Europe. However, this is not yet definitive, as we still need to assess whether the data quality, coverage, and reporting consistency are sufficiently good across all countries.
+
+We therefore did not want to arbitrarily select a subset of countries before completing this assessment. The final geographical scope and spatial resolution will depend on the results of our data exploration and harmonization.
+
+5. Causal explanations and contributing factors
+
+The mention of “contributing factors” in our proposed interface refers to model-level predictive explanations, i.e. identifying which input variables contribute to a model's prediction. This should not be interpreted as claiming that these factors cause the outbreak.
+
+In fact, our Milestone 1 explicitly listed “Causal explanations” as a non-goal, stating that we would show factors contributing to model predictions without claiming that they establish the causes of an outbreak.
+
+- **Context:** After our weekly meeting with david we noticed that he was very much aligned with us once we discussed and that most of his doubts came from a lack of precision on some of our decision in the millestone 1. We thus wanted to add this decision log to avoid as much ambiguity as possible.
+- **Options considered:** -
+- **Rationale:** -
+- **Impact / follow-up:** -
+
+---
+
+### 2026-10-2
+
+- **Decision:** 
+We have decided to adapt our plan to the already existing reasearch.
+The main decisions are the followings:
+1. We are pursuing West Nile Fever as a main disease. The closest paper to our plan was predicting a boolean for an outbreak on a six months forecasting window. We would like to have a better granularity on predictions (regression or at least multiple risk categories) and well as a shorter window. The following extensions will only be done once we have obtained satisfiable results.
+2. The first major extension we want to explore is geographical generalization.
+From our literature review, we found that, in most of the studies we examined, the features with the highest importance were environmental and weather-related variables, rather than the previous signal from human cases. This makes us believe that a geographical expansion could be possible, since environmental and weather data are generally much easier to obtain, even in lower-income regions or areas where health-related data are more limited.
+To assess geographical generalization in regions with limited target data, we could compare predictions with outbreak reports or articles, even where precise case counts are unavailable. We could also use non-open-source datasets solely for validation(not training)to further test whether the approach generalizes beyond areas with readily available open-source data.
+3. Another possible extension would be to consider other diseases that depend on similar environmental and climatic factors.
+We could create a set of such diseases and investigate whether, by changing only the target variable while keeping a similar approach, we can obtain reasonable performance across different diseases
+4. Finally, arguably the biggest addition we can provide to the WHO users is a good plateform for them to get and use the results.
+We will thus put a great effort in making our predictions performant but also accessible and comprehensible for non ML users.
+- **Context:** After a deeper litterature search, we realized that there are already existing research doing the exact same things as we planned to do. We then read again the papers to look for flaws or missing points given the needs of WHO. We then presented to David a list of possible improvements we thought were reasonable and usefull. The ones validated are presented here.
+- **Options considered:** Targeting another disease on the list.
+- **Rationale:** Even though some of the papers are great, none of them are perfectly adapted to the needs of WHO. Actually, the paper give us confidence that are initial assumptions and ideas were good. This could allow us to move faster and implement ideas we couldn't have done before.
+- **Impact / follow-up:** We will pursue the early stages as planned. We will then try to go a bit faster over the modeling part to give us the possibility to explore the extensions a bit better.

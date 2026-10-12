@@ -70,7 +70,7 @@ In fact, our Milestone 1 explicitly listed “Causal explanations” as a non-go
 
 ### 2026-10-2
 
-- **Decision:** 
+- **Decision:**
 We have decided to adapt our plan to the already existing reasearch.
 The main decisions are the followings:
 1. We are pursuing West Nile Fever as a main disease. The closest paper to our plan was predicting a boolean for an outbreak on a six months forecasting window. We would like to have a better granularity on predictions (regression or at least multiple risk categories) and well as a shorter window. The following extensions will only be done once we have obtained satisfiable results.
@@ -85,3 +85,23 @@ We will thus put a great effort in making our predictions performant but also ac
 - **Options considered:** Targeting another disease on the list.
 - **Rationale:** Even though some of the papers are great, none of them are perfectly adapted to the needs of WHO. Actually, the paper give us confidence that are initial assumptions and ideas were good. This could allow us to move faster and implement ideas we couldn't have done before.
 - **Impact / follow-up:** We will pursue the early stages as planned. We will then try to go a bit faster over the modeling part to give us the possibility to explore the extensions a bit better.
+
+---
+
+### 2026-10-05
+
+- **Decision:** Select ERA5 temperature, dewpoint, precipitation, soil moisture (layers 1–2), wind speed, evaporation, runoff, cloud cover and surface pressure (among 262 possible features).
+- **Context:** Environmental signals are needed for West Nile risk modelling.
+- **Options considered:** A focused subset or a broader variable selection.
+- **Rationale:** These variables describe potentially relevant thermal, moisture and weather conditions.
+- **Impact / follow-up:** Test predictive value and remove redundant features.
+
+---
+
+### 2026-10-08
+
+- **Decision:** Use monthly averages for data, with coarser aggregation if needed.
+- **Context:** Discussed temporal granularity with teammates.
+- **Options considered:** Daily, weekly, monthly or coarser data.
+- **Rationale:** Finer granularity may introduce too much noise.
+- **Impact / follow-up:** Align datasets monthly and reassess during modelling.

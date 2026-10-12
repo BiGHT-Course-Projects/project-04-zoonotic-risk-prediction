@@ -10,12 +10,13 @@ The model is intended to support researchers and public-health teams by providin
 - Alexis Rufer, alexis.rufer@epfl.ch
 - Tanguy Vésy, tanguy.vesy@epfl.ch
 
-## Local Health Check
+## Setup and Local Health Check
 
-After installing uv, open a terminal in the project folder and run the following commands to install dependencies and run the project checks.
+After installing uv, open a terminal in the project folder and run the following commands to install dependencies, enable the commit hooks, and run the project checks.
 
 ```bash
 uv sync
+uv run pre-commit install --install-hooks
 uv run pre-commit run --all-files
 uv run ruff format --check .
 uv run ruff check .
@@ -23,11 +24,7 @@ uv run pyright
 uv run pytest
 ```
 
-For contributors, enable automatic checks before commits (only once per clone):
-
-```bash
-uv run pre-commit install
-```
+The `pre-commit install --install-hooks` command needs to be run once for each clone. It installs the Git pre-commit hook, so the configured checks run automatically whenever you commit.
 
 ## Run the Smoke Pipeline
 

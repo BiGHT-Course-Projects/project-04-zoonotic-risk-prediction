@@ -105,3 +105,13 @@ We will thus put a great effort in making our predictions performant but also ac
 - **Options considered:** Daily, weekly, monthly or coarser data.
 - **Rationale:** Finer granularity may introduce too much noise.
 - **Impact / follow-up:** Align datasets monthly and reassess during modelling.
+
+---
+
+### 2026-10-22
+
+- **Decision:** Aggregate data from all datasets across Europe at the NUTS 3 regional level.
+- **Context:** Datasets need a common spatial resolution.
+- **Options considered:** Grid cells, NUTS 2 or NUTS 3 regions.
+- **Rationale:** NUTS 3 provides a consistent regional framework for combining datasets.
+- **Impact / follow-up:** Assign locations to NUTS 3 regions and aggregate data accordingly.

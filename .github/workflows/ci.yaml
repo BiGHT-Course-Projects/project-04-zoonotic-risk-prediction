@@ -31,5 +31,12 @@ jobs:
       - name: Verify types
         run: uv run pyright
 
+      - name: Download NUTS 3 boundaries
+        run: |
+          mkdir -p data/reference
+          curl --fail --location --retry 3 \
+            "https://gisco-services.ec.europa.eu/distribution/v2/nuts/geojson/NUTS_RG_01M_2024_4326_LEVL_3.geojson" \
+            --output data/reference/NUTS_RG_01M_2024_4326_LEVL_3.geojson
+
       - name: Run tests
         run: uv run pytest

@@ -10,7 +10,7 @@ finder = NUTSfinder(
 )
 
 
-def get_nuts3_id(longitude, latitude):
+def get_nuts3_id_from_coordinates(longitude, latitude):
     """Return the NUTS 3 code, or None for invalid or unmatched coordinates."""
     try:
         longitude = float(longitude)

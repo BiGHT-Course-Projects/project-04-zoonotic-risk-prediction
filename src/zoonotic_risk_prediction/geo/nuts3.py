@@ -1,6 +1,9 @@
 from math import cos, radians
+from typing import Any
 
+import numpy as np
 from fastpynuts import NUTSfinder
+from numpy.typing import NDArray
 from pyproj import CRS, Transformer
 from shapely import transform as shapely_transform
 from shapely.geometry import Point, box
@@ -22,7 +25,7 @@ _region_ids = [region.id for region in finder.regions]
 _region_tree = STRtree(_region_geometries)
 
 
-def get_nuts3_id(longitude, latitude):
+def get_nuts3_id(longitude: Any, latitude: Any) -> str | None:
     """Return the NUTS 3 code, or None for invalid or unmatched coordinates."""
     try:
         longitude = float(longitude)
@@ -38,7 +41,9 @@ def get_nuts3_id(longitude, latitude):
     return regions[0].id if (len(regions) > 0) else None
 
 
-def get_nuts3_id_within_distance(longitude, latitude, max_distance_km=15):
+def get_nuts3_id_within_distance(
+    longitude: Any, latitude: Any, max_distance_km: Any = 15
+) -> tuple[str | None, float | None]:
     """Return the closest NUTS-3 ID and its distance in km.
 
     Points inside a region retain the standard assignment and have a distance
@@ -82,15 +87,21 @@ def get_nuts3_id_within_distance(longitude, latitude, max_distance_km=15):
         f"+proj=aeqd +lat_0={latitude} +lon_0={longitude} +datum=WGS84 +units=m"
     )
     project = Transformer.from_crs("EPSG:4326", local_crs, always_xy=True).transform
-    projected_point = shapely_transform(
-        Point(longitude, latitude), project, interleaved=False
-    )
+
+    def project_coordinates(coordinates: NDArray[np.float64]) -> NDArray[np.float64]:
+        """Project Shapely's coordinate array into local metre coordinates."""
+        x_coordinates, y_coordinates = project(coordinates[:, 0], coordinates[:, 1])
+        return np.asarray(
+            np.column_stack((x_coordinates, y_coordinates)), dtype=np.float64
+        )
+
+    projected_point = shapely_transform(Point(longitude, latitude), project_coordinates)
 
     nearest_id = None
     nearest_distance_km = None
     for index in candidate_indices:
         projected_region = shapely_transform(
-            _region_geometries[index], project, interleaved=False
+            _region_geometries[index], project_coordinates
         )
         distance_km = projected_region.distance(projected_point) / 1000
         if nearest_distance_km is None or distance_km < nearest_distance_km:

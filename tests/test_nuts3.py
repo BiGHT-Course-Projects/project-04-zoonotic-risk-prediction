@@ -60,6 +60,7 @@ def test_distance_lookup_assigns_nearby_unmatched_point():
     nuts3_id, distance_km = get_nuts3_id_within_distance(19.45025, 41.29386)
 
     assert nuts3_id == "AL012"
+    assert distance_km is not None
     assert 0 < distance_km <= 5
 
 
@@ -84,4 +85,7 @@ def test_distance_lookup_against_small_reference_dataset(
     if expected_id is None:
         assert distance_km is None
     else:
+        assert distance_km is not None
+        assert minimum_km is not None
+        assert maximum_km is not None
         assert minimum_km <= distance_km <= maximum_km

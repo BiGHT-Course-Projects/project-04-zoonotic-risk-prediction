@@ -46,7 +46,7 @@ def load_matrix(source_version):
 
 
 def convert_row_to_2021_nuts_version(nuts3_id, values, source_version, weight="pop18"):
-    """Return [target_code, estimated_values] pairs for NUTS 2021, using interpolation.
+    """Return a list of [target_code, estimated_values] pairs for NUTS 2021, using interpolation.
 
     Suitable for additive totals, such as case counts, not rates or averages.
     Inputs already using NUTS 2021 are returned unchanged.

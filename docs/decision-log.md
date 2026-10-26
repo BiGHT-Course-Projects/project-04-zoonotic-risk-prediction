@@ -115,3 +115,13 @@ We will thus put a great effort in making our predictions performant but also ac
 - **Options considered:** Grid cells, NUTS 2 or NUTS 3 regions.
 - **Rationale:** NUTS 3 provides a consistent regional framework for combining datasets.
 - **Impact / follow-up:** Assign locations to NUTS 3 regions and aggregate data accordingly.
+
+---
+
+### 2026-10-26
+
+- **Decision:** Use the 2021 version of the NUTS 3 classification as the common regional framework.
+- **Context:** The datasets need to be aggregated on a consistent NUTS 3 classification. The 2021 is the latest version that includes the UK, and existing tools can convert regions to NUTS 2021, but they have not been updated to the 2024 version.
+- **Options considered:** NUTS 3 2021 version or NUTS 3 2024 version.
+- **Rationale:** NUTS 2021 covers the UK and is supported by existing conversion tools, whereas the 2024 version would require additional conversion work without tool support.
+- **Impact / follow-up:** Convert datasets that use a different NUTS version to NUTS 2021, using interpolation based on population proportions where regions have changed.

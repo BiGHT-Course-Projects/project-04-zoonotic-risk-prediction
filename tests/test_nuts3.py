@@ -1,4 +1,20 @@
-from zoonotic_risk_prediction.geo.nuts3 import get_nuts3_id
+import pytest
+
+from zoonotic_risk_prediction.geo.nuts3 import (
+    get_nuts3_id,
+    get_nuts3_id_within_distance,
+)
+
+# Tiny reference dataset for the 2024 NUTS-3 boundaries used by this project.
+# Each row is: longitude, latitude, radius in km, expected ID, min/max distance.
+DISTANCE_TEST_CASES = [
+    pytest.param(6.57, 46.52, 0, "CH011", 0.0, 0.0, id="inside-ch011"),
+    pytest.param(19.45025, 41.29386, 5, "AL012", 1.5, 1.7, id="al012-within-5-km"),
+    pytest.param(19.45025, 41.29386, 1, None, None, None, id="al012-outside-1-km"),
+    pytest.param(-1.37557, 44.93918, 10, None, None, None, id="fri12-outside-10-km"),
+    pytest.param(-1.37557, 44.93918, 15, "FRI12", 12.5, 13.2, id="fri12-within-15-km"),
+    pytest.param(0, 0, 15, None, None, None, id="atlantic-outside-nuts"),
+]
 
 
 def test_epfl_coordinates():
@@ -19,8 +35,53 @@ def test_invalid_inputs():
     assert get_nuts3_id(None, 48.8566) is None
     assert get_nuts3_id(2.3522, None) is None
     assert get_nuts3_id("invalid", 48.8566) is None
+    assert get_nuts3_id("hello", "world") is None
 
 
 def test_out_of_range_coordinates():
     assert get_nuts3_id(181, 0) is None
     assert get_nuts3_id(0, 91) is None
+
+
+def test_distance_lookup_preserves_containing_region():
+    nuts3_id, distance_km = get_nuts3_id_within_distance(6.57, 46.52)
+    assert nuts3_id == "CH011"
+    assert distance_km == 0.0
+
+
+def test_distance_lookup_rejects_invalid_inputs():
+    assert get_nuts3_id_within_distance(None, 46.52) == (None, None)
+    assert get_nuts3_id_within_distance(6.57, None) == (None, None)
+    assert get_nuts3_id_within_distance(6.57, 46.52, -1) == (None, None)
+
+
+def test_distance_lookup_assigns_nearby_unmatched_point():
+    # This point is outside the polygons but 1.6 km from Albania's AL012 border.
+    nuts3_id, distance_km = get_nuts3_id_within_distance(19.45025, 41.29386)
+
+    assert nuts3_id == "AL012"
+    assert 0 < distance_km <= 5
+
+
+@pytest.mark.parametrize(
+    ("longitude", "latitude", "radius_km", "expected_id", "minimum_km", "maximum_km"),
+    DISTANCE_TEST_CASES,
+)
+def test_distance_lookup_against_small_reference_dataset(
+    longitude,
+    latitude,
+    radius_km,
+    expected_id,
+    minimum_km,
+    maximum_km,
+):
+    """Check exact matches, valid fallbacks, and rejected points from one small table."""
+    nuts3_id, distance_km = get_nuts3_id_within_distance(
+        longitude, latitude, max_distance_km=radius_km
+    )
+
+    assert nuts3_id == expected_id
+    if expected_id is None:
+        assert distance_km is None
+    else:
+        assert minimum_km <= distance_km <= maximum_km

@@ -38,7 +38,7 @@ def get_nuts3_id(longitude, latitude):
     return regions[0].id if (len(regions) > 0) else None
 
 
-def get_nuts3_id_within_distance(longitude, latitude, max_distance_km=10):
+def get_nuts3_id_within_distance(longitude, latitude, max_distance_km=15):
     """Return the closest NUTS-3 ID and its distance in km.
 
     Points inside a region retain the standard assignment and have a distance

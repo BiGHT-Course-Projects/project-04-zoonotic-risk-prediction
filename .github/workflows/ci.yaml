@@ -40,10 +40,13 @@ jobs:
 
       - name: Download NUTS conversion matrices
         run: |
-          mkdir -p data/reference/nuts_3_correspondance
+          mkdir -p data/reference
           uvx --from "gdown==6.1.0" gdown --folder \
             "https://drive.google.com/drive/folders/10VVovNr27ObjqSmqTP7wNLo9vArIbx_x" \
-            -O data/reference/nuts_3_correspondance/
+            -O data/reference/
+
+          test -f data/reference/nuts_3_correspondance/n3_cm_v2010_v2021.csv
+          test -f data/reference/nuts_3_correspondance/n3_cm_v2016_v2021.csv
 
       - name: Run tests
         run: uv run pytest

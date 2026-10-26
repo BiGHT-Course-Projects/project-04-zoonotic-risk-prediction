@@ -10,6 +10,7 @@ dependencies = [
     "ipywidgets>=8.1.9",
     "matplotlib>=3.11.2",
     "netcdf4>=1.7.4",
+    "numbers-parser>=4.22.0",
     "pandas>=3.0.6",
     "plotly>=7.1.0",
     "xarray>=2026.9.0",

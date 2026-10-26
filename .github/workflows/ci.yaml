@@ -31,12 +31,19 @@ jobs:
       - name: Verify types
         run: uv run pyright
 
-      - name: Download NUTS 3 boundaries
+      - name: Download NUTS 2021 boundaries
         run: |
-          mkdir -p data/reference
-          curl --fail --location --retry 3 \
-            "https://gisco-services.ec.europa.eu/distribution/v2/nuts/geojson/NUTS_RG_01M_2024_4326_LEVL_3.geojson" \
-            --output data/reference/NUTS_RG_01M_2024_4326_LEVL_3.geojson
+          mkdir -p data/reference/nuts_versions
+          uvx --from "gdown==6.1.0" gdown \
+            "https://drive.google.com/uc?id=1PsmosRYe7F4EgMCOXAk875WnWUIfHIHv" \
+            -O data/reference/nuts_versions/NUTS_RG_01M_2021_4326_LEVL_3.geojson
+
+      - name: Download NUTS conversion matrices
+        run: |
+          mkdir -p data/reference/nuts_3_correspondance
+          uvx --from "gdown==6.1.0" gdown --folder \
+            "https://drive.google.com/drive/folders/10VVovNr27ObjqSmqTP7wNLo9vArIbx_x" \
+            -O data/reference/nuts_3_correspondance/
 
       - name: Run tests
         run: uv run pytest

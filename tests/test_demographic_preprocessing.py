@@ -1,7 +1,8 @@
+import math
 from pathlib import Path
+from types import SimpleNamespace
 
-import numpy as np
-import pandas as pd
+import polars as pl
 import pytest
 
 from zoonotic_risk_prediction.preprocessing import demographics
@@ -15,6 +16,25 @@ def _write_tsv(path: Path, dimensions: str, rows: list[tuple[str, list[str]]]) -
         f"{metadata}\t" + "\t".join(values) + "\n" for metadata, values in rows
     )
     path.write_text(header + body)
+
+
+def test_read_urban_rural_ignores_duplicate_blank_headers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Read the two required fields without constructing duplicate blank columns."""
+    rows = [
+        ["NUTS_ID", "URBAN-RURAL CATEGORY ", None, None],
+        ["FRI12", 2.0, None, None],
+    ]
+    table = SimpleNamespace(rows=lambda *, values_only: rows)
+    document = SimpleNamespace(
+        sheets=[SimpleNamespace(name="Urban-rural", tables=[table])]
+    )
+    monkeypatch.setattr(demographics, "Document", lambda source: document)
+
+    data = demographics._read_urban_rural(tmp_path / "urban-rural.numbers")
+
+    assert data.to_dicts() == [{"NUTS_ID": "FRI12", "URBAN-RURAL CATEGORY": 2.0}]
 
 
 def test_dynamic_features_use_available_previous_five_year_values(
@@ -43,12 +63,17 @@ def test_dynamic_features_use_available_previous_five_year_values(
     density = demographics.preprocess_density(density_source, VALID_IDS, 2024, 1)
     gdp = demographics.preprocess_gdp(gdp_source, VALID_IDS, 2024, 1)
 
+    assert isinstance(density, pl.DataFrame)
+    assert isinstance(gdp, pl.DataFrame)
     assert len(density) == 12
-    assert density.loc[
-        density["nuts_id"].eq("FRI12"), "population_density"
-    ].tolist() == pytest.approx([np.log1p(4)] * 12)
-    assert "NO0B1" not in density["nuts_id"].tolist()
-    assert gdp.loc[gdp["nuts_id"].eq("FRI12"), "gdp_per_capita"].tolist() == [30.0] * 12
+    assert density.filter(pl.col("nuts_id") == "FRI12").get_column(
+        "population_density"
+    ).to_list() == pytest.approx([math.log1p(4)] * 12)
+    assert "NO0B1" not in density.get_column("nuts_id").to_list()
+    assert (
+        gdp.filter(pl.col("nuts_id") == "FRI12").get_column("gdp_per_capita").to_list()
+        == [30.0] * 12
+    )
 
 
 def test_population_bins_drop_unk_and_treat_zero_as_missing(tmp_path: Path) -> None:
@@ -69,13 +94,18 @@ def test_population_bins_drop_unk_and_treat_zero_as_missing(tmp_path: Path) -> N
     population = demographics.preprocess_population(
         population_source, VALID_IDS, 2024, 1
     )
-    fri12 = population.loc[population["nuts_id"].eq("FRI12")]
+    assert isinstance(population, pl.DataFrame)
+    fri12 = population.filter(pl.col("nuts_id") == "FRI12")
 
-    assert fri12["population_less_15y"].tolist() == pytest.approx(
-        [np.log1p(80 / 3)] * 12
+    assert fri12.get_column("population_less_15y").to_list() == pytest.approx(
+        [math.log1p(80 / 3)] * 12
     )
-    assert fri12["population_15_64y"].tolist() == pytest.approx([np.log1p(120)] * 12)
-    assert fri12["population_over_65y"].tolist() == pytest.approx([np.log1p(70)] * 12)
+    assert fri12.get_column("population_15_64y").to_list() == pytest.approx(
+        [math.log1p(120)] * 12
+    )
+    assert fri12.get_column("population_over_65y").to_list() == pytest.approx(
+        [math.log1p(70)] * 12
+    )
 
 
 def test_urban_rural_is_static_for_available_regions_and_all_target_months(
@@ -86,7 +116,7 @@ def test_urban_rural_is_static_for_available_regions_and_all_target_months(
     monkeypatch.setattr(
         demographics,
         "_read_urban_rural",
-        lambda source: pd.DataFrame(
+        lambda source: pl.DataFrame(
             {
                 "NUTS_ID": ["FRI12", "FRXXX"],
                 "URBAN-RURAL CATEGORY": [2, 1],
@@ -98,11 +128,12 @@ def test_urban_rural_is_static_for_available_regions_and_all_target_months(
         urban_rural_source, VALID_IDS, 2024, 2
     )
 
+    assert isinstance(urban_rural, pl.DataFrame)
     assert len(urban_rural) == 24
     assert (
-        urban_rural.loc[
-            urban_rural["nuts_id"].eq("FRI12"), "urban_rural_classification"
-        ].tolist()
-        == [2] * 24
+        urban_rural.filter(pl.col("nuts_id") == "FRI12")
+        .get_column("urban_rural_classification")
+        .to_list()
+        == [2.0] * 24
     )
-    assert "NO0B1" not in urban_rural["nuts_id"].tolist()
+    assert "NO0B1" not in urban_rural.get_column("nuts_id").to_list()

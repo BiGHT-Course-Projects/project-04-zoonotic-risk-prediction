@@ -1,6 +1,8 @@
+import polars as pl
 import pytest
 
 from zoonotic_risk_prediction.geo.nuts3 import (
+    convert_and_aggregate_month,
     convert_row_to_2021_nuts_version,
     get_nuts3_id_from_coordinates,
     get_nuts3_id_within_distance,
@@ -47,17 +49,18 @@ def test_out_of_range_coordinates():
 
 
 def test_already_nuts2021():
-    assert convert_row_to_2021_nuts_version("CH011", 20, 2021) == [["CH011", 20]]
+    assert convert_row_to_2021_nuts_version("CH011", 20, 2021) == [["CH011", 20, None]]
 
 
 def test_unchanged_region():
     # Vaud remains CH011 between these editions.
-    assert convert_row_to_2021_nuts_version("CH011", 20, 2016) == [["CH011", 20]]
+    assert convert_row_to_2021_nuts_version("CH011", 20, 2016) == [["CH011", 20, None]]
 
 
 def test_region_split():
     # Actual population weights from the 2010 → 2021 matrix.
-    result = dict(convert_row_to_2021_nuts_version("BE326", 10, 2010))
+    mappings = convert_row_to_2021_nuts_version("BE326", 10, 2010)
+    result = {target_code: value for target_code, value, _ in mappings}
 
     total_population = 61022.9 + 91724.6
 
@@ -71,7 +74,7 @@ def test_zero_cases():
     result = convert_row_to_2021_nuts_version("BE326", 0, 2010)
 
     assert len(result) == 2
-    assert all(value == 0 for _, value in result)
+    assert all(value == 0 for _, value, _ in result)
 
 
 def test_unknown_region():
@@ -131,3 +134,76 @@ def test_distance_lookup_against_small_reference_dataset(
         assert minimum_km is not None
         assert maximum_km is not None
         assert minimum_km <= distance_km <= maximum_km
+
+
+def test_population_density_uses_area_weights():
+    # Densities in people/km² must be weighted by area, not population.
+    month_df = pl.DataFrame(
+        {
+            "nuts3_id": ["BE221", "BE222"],
+            "values": [100.0, 300.0],
+        }
+    )
+
+    converted = convert_and_aggregate_month(
+        month_df,
+        source_version=2016,
+        is_rate=True,
+        weight="areaKm",
+    )
+    result = dict(converted.select("target_code", "values").iter_rows())
+
+    # Hardcoded intersection areas from the 2016 → 2021 matrix.
+    expected_be225 = (100.0 * 25.2 + 300.0 * 885.6) / (25.2 + 885.6)
+
+    assert result == pytest.approx(
+        {
+            "BE224": 100.0,
+            "BE225": expected_be225,
+        }
+    )
+
+
+@pytest.mark.parametrize("rate", [0.0, 25.0])
+def test_rate_already_nuts2021_is_preserved(rate):
+    month_df = pl.DataFrame(
+        {
+            "nuts3_id": ["CH011"],
+            "values": [rate],
+        }
+    )
+
+    converted = convert_and_aggregate_month(month_df, source_version=2021, is_rate=True)
+    result = dict(converted.select("target_code", "values").iter_rows())
+
+    assert result == pytest.approx({"CH011": rate})
+
+
+def test_rates_convert_larger_month():
+    month_df = pl.DataFrame(
+        {
+            "nuts3_id": ["BE221", "BE222", "BE325", "BE326"],
+            "values": [10.0, 30.0, 0.0, 40.0],
+        }
+    )
+
+    converted = convert_and_aggregate_month(
+        month_df,
+        source_version=2016,
+        is_rate=True,
+        weight="pop18",
+    )
+    result = dict(converted.select("target_code", "values").iter_rows())
+
+    # Hardcoded pop18 intersection weights from the 2016 → 2021 matrix.
+    expected = {
+        "BE224": 10.0,
+        "BE225": (10.0 * 10354.6 + 30.0 * 241442.8) / (10354.6 + 241442.8),
+        "BE32A": 0.0,
+        "BE32C": 0.0,
+        "BE329": (0.0 * 80259.4 + 40.0 * 61041.5) / (80259.4 + 61041.5),
+        "BE32D": 40.0,
+    }
+
+    assert converted.height == len(expected)
+    assert result == pytest.approx(expected)

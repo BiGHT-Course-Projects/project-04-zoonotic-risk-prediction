@@ -8,11 +8,11 @@ from zoonotic_risk_prediction.geo.nuts3 import (
     get_nuts3_id_within_distance,
 )
 
-# Tiny reference dataset for the 2024 NUTS-3 boundaries used by this project.
+# Tiny reference dataset for this project's 1:20M NUTS 2024 boundaries.
 # Each row is: longitude, latitude, radius in km, expected ID, min/max distance.
 DISTANCE_TEST_CASES = [
     pytest.param(6.57, 46.52, 0, "CH011", 0.0, 0.0, id="inside-ch011"),
-    pytest.param(19.45025, 41.29386, 5, "AL012", 1.5, 1.7, id="al012-within-5-km"),
+    pytest.param(19.45025, 41.29386, 5, "AL012", 3.2, 3.4, id="al012-within-5-km"),
     pytest.param(19.45025, 41.29386, 1, None, None, None, id="al012-outside-1-km"),
     pytest.param(-1.37557, 44.93918, 10, None, None, None, id="fri12-outside-10-km"),
     pytest.param(-1.37557, 44.93918, 15, "FRI12", 12.5, 13.2, id="fri12-within-15-km"),
@@ -101,7 +101,7 @@ def test_distance_lookup_rejects_invalid_inputs():
 
 
 def test_distance_lookup_assigns_nearby_unmatched_point():
-    # This point is outside the polygons but 1.6 km from Albania's AL012 border.
+    # About 3.3 km from AL012 in the simplified 1:20M reference geometry.
     nuts3_id, distance_km = get_nuts3_id_within_distance(19.45025, 41.29386)
 
     assert nuts3_id == "AL012"

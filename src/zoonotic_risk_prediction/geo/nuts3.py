@@ -4,6 +4,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import polars as pl
 from fastpynuts import NUTSfinder
 from numpy.typing import NDArray
 from pyproj import CRS, Transformer
@@ -45,17 +46,26 @@ def load_matrix(source_version):
     return pd.read_csv(matrix_path)
 
 
-def convert_row_to_2021_nuts_version(nuts3_id, values, source_version, weight="pop18"):
-    """Return a list of [target_code, estimated_values] pairs for NUTS 2021, using interpolation.
+def convert_row_to_2021_nuts_version(
+    nuts3_id, values, source_version, is_rate=False, weight="pop18"
+):
+    """Return [target_code, value, aggregation_weight] triples for NUTS 2021.
 
-    Suitable for additive totals, such as case counts, not rates or averages.
-    Inputs already using NUTS 2021 are returned unchanged.
+    Counts (is_rate=False): distribute the value proportionally across target
+    regions using the selected weight column. Return None as the aggregation
+    weight; allocated counts can then be summed.
+
+    Rates (is_rate=True): preserve the original rate for each target region
+    and return its mapping weight for subsequent weighted averaging.
+
+    For source_version=2021, preserve the code and value, with an aggregation
+    weight of None for counts or 1 for rates.
     """
     if source_version not in (2006, 2010, 2013, 2016, 2021):
         raise ValueError(f"Unsupported NUTS edition: {source_version}")
 
     if source_version == 2021:
-        return [[nuts3_id, values]]
+        return [[nuts3_id, values, 1]] if is_rate else [[nuts3_id, values, None]]
 
     matrix = load_matrix(source_version)
     matches = matrix.loc[matrix[f"code_v{source_version}"] == nuts3_id]
@@ -70,8 +80,11 @@ def convert_row_to_2021_nuts_version(nuts3_id, values, source_version, weight="p
     results = []
     for _, match in matches.iterrows():
         target_code = match["code_v2021"]
-        proportion = match[weight] / total_weight
-        results.append([target_code, values * proportion])
+        if is_rate:
+            results.append([target_code, values, match[weight]])
+        else:
+            proportion = match[weight] / total_weight
+            results.append([target_code, values * proportion, None])
 
     return results
 
@@ -147,3 +160,61 @@ def get_nuts3_id_within_distance(
         return None, None
 
     return nearest_id, nearest_distance_km
+
+
+def convert_and_aggregate_month(
+    month_df: pl.DataFrame,
+    source_version: int,
+    is_rate: bool,
+    weight: str = "pop18",
+) -> pl.DataFrame:
+    """Convert and aggregate one month's data to NUTS 2021 regions.
+
+    Args:
+        month_df: Polars DataFrame containing data for one month. The data frame must contain `nuts3_id` and `values` columns.
+        source_version: NUTS edition used by the input region codes (2006, 2010, 2013, 2016, 2021).
+        is_rate: Whether `values` represents rates rather than counts.
+        weight: weight column used to allocate counts or weight rates.
+
+    Returns:
+        A Polars DataFrame with `target_code` and aggregated `values`
+        columns, containing one row per NUTS 2021 region.
+
+    Raises:
+    ValueError: If source_version is not among the supported editions
+        (2006, 2010, 2013, 2016, 2021). NUTS 2024 is therefore unsupported.
+    """
+    converted_rows = []
+
+    for row in month_df.iter_rows(named=True):
+        mappings = convert_row_to_2021_nuts_version(
+            row["nuts3_id"],
+            row["values"],
+            source_version,
+            is_rate=is_rate,
+            weight=weight,
+        )
+
+        for mapping in mappings:
+            converted_rows.append(
+                {
+                    "target_code": mapping[0],
+                    "values": mapping[1],
+                    "aggregation_weight": mapping[2],
+                }
+            )
+
+    converted_df = pl.DataFrame(converted_rows)
+
+    if is_rate:
+        if converted_df["aggregation_weight"].null_count():
+            raise ValueError("Rate rows need an aggregation weight.")
+
+        return converted_df.group_by("target_code").agg(
+            (
+                (pl.col("values") * pl.col("aggregation_weight")).sum()
+                / pl.col("aggregation_weight").sum()
+            ).alias("values"),
+        )
+
+    return converted_df.group_by("target_code").agg(pl.col("values").sum())

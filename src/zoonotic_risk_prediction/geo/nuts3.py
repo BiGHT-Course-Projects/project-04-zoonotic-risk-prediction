@@ -49,10 +49,17 @@ def load_matrix(source_version):
 def convert_row_to_2021_nuts_version(
     nuts3_id, values, source_version, is_rate=False, weight="pop18"
 ):
-    """Return a list of [target_code, estimated_values] pairs for NUTS 2021, using interpolation.
+    """Return [target_code, value, aggregation_weight] triples for NUTS 2021.
 
-    Suitable for additive totals, such as case counts, not rates or averages.
-    Inputs already using NUTS 2021 are returned unchanged.
+    Counts (is_rate=False): distribute the value proportionally across target
+    regions using the selected weight column. Return None as the aggregation
+    weight; allocated counts can then be summed.
+
+    Rates (is_rate=True): preserve the original rate for each target region
+    and return its mapping weight for subsequent weighted averaging.
+
+    For source_version=2021, preserve the code and value, with an aggregation
+    weight of None for counts or 1 for rates.
     """
     if source_version not in (2006, 2010, 2013, 2016, 2021):
         raise ValueError(f"Unsupported NUTS edition: {source_version}")
@@ -172,6 +179,10 @@ def convert_and_aggregate_month(
     Returns:
         A Polars DataFrame with `target_code` and aggregated `values`
         columns, containing one row per NUTS 2021 region.
+
+    Raises:
+    ValueError: If source_version is not among the supported editions
+        (2006, 2010, 2013, 2016, 2021). NUTS 2024 is therefore unsupported.
     """
     converted_rows = []
 

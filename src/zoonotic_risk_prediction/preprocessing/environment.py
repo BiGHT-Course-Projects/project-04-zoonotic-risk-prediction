@@ -6,12 +6,15 @@ Rows missing any selected measurement are removed before aggregation.
 
 from pathlib import Path
 
+import geopandas as gpd
 import numpy as np
 import polars as pl
 import xarray as xr
+from shapely.geometry import box
 
+from zoonotic_risk_prediction.constants import EUROPE_BOUNDS
 from zoonotic_risk_prediction.geo.nuts3 import get_nuts3_id_from_coordinates
-from zoonotic_risk_prediction.paths import ENVIRONMENT_ERA5_PATH
+from zoonotic_risk_prediction.paths import ENVIRONMENT_ERA5_PATH, NUTS3_PATH
 
 VARIABLES = ["t2m", "d2m", "tp", "swvl1", "swvl2", "si10", "e", "ro", "tcc", "sp"]
 
@@ -75,10 +78,47 @@ def _average_by_nuts3(data: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+def _fill_missing_nuts3(data: pl.DataFrame) -> pl.DataFrame:
+    """Assign each missing region the nearest mapped weather point."""
+    print("HEY-inside")
+    regions = gpd.read_file(NUTS3_PATH)
+    missing = regions[
+        ~regions["NUTS_ID"].isin(data["nuts_id"].unique().to_list())
+        & regions.geometry.intersects(box(*EUROPE_BOUNDS))
+    ]
+    if missing.empty:
+        return data
+
+    coordinates = ["longitude", "latitude"]
+    points = data.select(coordinates).unique().sort(coordinates)
+    longitude = points["longitude"].to_numpy()
+    latitude = points["latitude"].to_numpy()
+
+    locations = missing.geometry.representative_point()
+    assignments = []
+    for nuts_id, x, y in zip(missing["NUTS_ID"], locations.x, locations.y):
+        dx = (longitude - x) * np.cos(np.radians(y))
+        dy = latitude - y
+        nearest = int(np.argmin(dx**2 + dy**2))
+
+        lon, lat = points.row(nearest)
+        assignments.append((nuts_id, lon, lat))
+
+    mapping = pl.DataFrame(
+        assignments,
+        schema=["nuts_id", *coordinates],
+        orient="row",
+    ).cast({column: data.schema[column] for column in coordinates})
+
+    extra = data.drop("nuts_id").join(mapping, on=coordinates, how="inner")
+    return pl.concat([data, extra.select(data.columns)])
+
+
 def preprocess_environemnt(source: Path = ENVIRONMENT_ERA5_PATH) -> pl.DataFrame:
     """Return monthly NUTS3 means, giving each retained grid point equal weight."""
     data = _read_environment(source)
     data = _remove_null_rows(data)
     data = _map_to_nuts3(data)
+    data = _fill_missing_nuts3(data)
     data = _average_by_nuts3(data)
     return data

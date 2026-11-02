@@ -80,7 +80,6 @@ def _average_by_nuts3(data: pl.DataFrame) -> pl.DataFrame:
 
 def _fill_missing_nuts3(data: pl.DataFrame) -> pl.DataFrame:
     """Assign each missing region the nearest mapped weather point."""
-    print("HEY-inside")
     regions = gpd.read_file(NUTS3_PATH)
     missing = regions[
         ~regions["NUTS_ID"].isin(data["nuts_id"].unique().to_list())

@@ -1,179 +1,237 @@
+from collections.abc import Callable
+from inspect import signature
 from pathlib import Path
+from threading import get_ident
 
 import polars as pl
 import pytest
 
-from zoonotic_risk_prediction.geo.nuts3 import (
-    get_nuts3_id_from_coordinates,
-    get_nuts3_id_within_distance,
-)
-from zoonotic_risk_prediction.preprocessing.animal import preprocess_occurrences
+from zoonotic_risk_prediction.preprocessing import animal
 
-# How to run:
+# Run from the repository root:
 # .venv/bin/python -m pytest tests/test_animal_preprocessing.py -v
 
 
+def _record(**changes: object) -> dict[str, object]:
+    return {
+        "species": "Pica pica",
+        "year": "2024.0",
+        "month": "7.0",
+        "decimalLatitude": "46.0",
+        "decimalLongitude": "7.0",
+        "individualCount": "",
+        **changes,
+    }
+
+
 def _write_occurrences(
-    path: Path, rows: list[dict[str, object]], separator: str | None = None
+    path: Path, rows: list[dict[str, object]], separator: str = "\t"
 ) -> None:
-    pl.DataFrame(rows).write_csv(
-        path, separator=separator or ("\t" if path.suffix == ".tsv" else ",")
+    pl.DataFrame(rows).write_csv(path, separator=separator)
+
+
+@pytest.fixture
+def fake_regions(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(animal, "_valid_nuts3_ids", lambda: {"CH001", "CH002"})
+    monkeypatch.setattr(
+        animal, "_lookup_nuts3_id", lambda lon, lat: "CH001" if lon == 7 else None
     )
 
 
-def test_preprocess_occurrences_keeps_species_separate_and_builds_full_panel(
-    tmp_path: Path,
+def test_preprocessing_uses_the_agreed_signature() -> None:
+    assert list(signature(animal.preprocess_occurrences).parameters) == [
+        "source",
+        "end_year",
+        "years",
+    ]
+
+
+def test_species_have_separate_columns_and_complete_region_months(
+    tmp_path: Path, fake_regions: None
 ) -> None:
     birds = tmp_path / "birds.tsv"
     mosquitoes = tmp_path / "mosquitoes.csv"
     _write_occurrences(
         birds,
         [
-            {
-                "species": "Pica pica",
-                "year": "2024.0",
-                "month": "7.0",
-                "decimalLatitude": "46.0",
-                "decimalLongitude": "7.0",
-                "individualCount": "2",
-            },
-            {
-                "species": "Pica pica",
-                "year": "2024",
-                "month": "7",
-                "decimalLatitude": "46.1",
-                "decimalLongitude": "7.1",
-                "individualCount": "",
-            },
-            {
-                "species": "Turdus merula",
-                "year": "2024",
-                "month": "7",
-                "decimalLatitude": "46.1",
-                "decimalLongitude": "7.1",
-                "individualCount": "4",
-            },
+            _record(individualCount="2"),
+            _record(),
+            _record(species="Turdus merula", individualCount="4"),
         ],
     )
+    # GBIF's .csv mosquito extracts actually contain tabs.
     _write_occurrences(
         mosquitoes,
         [
-            {
-                "species": "Culex pipiens",
-                "year": "2024",
-                "month": "7",
-                "decimalLatitude": "46.2",
-                "decimalLongitude": "7.2",
-                "individualCount": "3",
-            },
-            {
-                "species": "Culex pipiens",
-                "year": "2024.0",
-                "month": "13.0",
-                "decimalLatitude": "46.2",
-                "decimalLongitude": "7.2",
-                "individualCount": "99",
-            },
+            _record(species="Culex pipiens"),
+            _record(species="Culex pipiens", month="13.0"),
         ],
-        separator="\t",  # Matches the extension/content mismatch in GBIF files.
     )
 
-    result = preprocess_occurrences(
-        [birds, mosquitoes],
-        valid_nuts3_ids={"CH001", "CH002"},
-        end_year=2024,
-        years=1,
-        nuts3_lookup=lambda longitude, latitude: "CH001",
+    result = animal.preprocess_occurrences([birds, mosquitoes], 2024, 1)
+
+    assert result.height == 2 * 12
+    assert "species" not in result.columns
+    assert not any("individual_count" in column for column in result.columns)
+    assert not result.select("nuts_id", "year", "month").is_duplicated().any()
+    assert set(result.columns) == {
+        "nuts_id",
+        "year",
+        "month",
+        "pica_pica_observed_present_lag1",
+        "pica_pica_observation_record_count_lag1",
+        "turdus_merula_observed_present_lag1",
+        "turdus_merula_observation_record_count_lag1",
+        "culex_pipiens_observed_present_lag1",
+        "culex_pipiens_observation_record_count_lag1",
+    }
+    august = result.filter((pl.col("nuts_id") == "CH001") & (pl.col("month") == 8)).row(
+        0, named=True
     )
-
-    assert result.height == 2 * 12 * 3
-    assert "reported_individual_count" not in result.columns
-    july_pica = result.filter(
-        (pl.col("nuts_id") == "CH001")
-        & (pl.col("year") == 2024)
-        & (pl.col("month") == 7)
-        & (pl.col("species") == "Pica pica")
-    ).row(0, named=True)
-    assert july_pica == {
-        "nuts_id": "CH001",
-        "year": 2024,
-        "month": 7,
-        "species": "Pica pica",
-        "observed_present": 1,
-        "observation_record_count": 2,
-        # "reported_individual_count": 2.0,
-    }
-    assert result.filter(
-        (pl.col("nuts_id") == "CH002")
-        & (pl.col("month") == 7)
-        & (pl.col("species") == "Culex pipiens")
-    ).row(0, named=True) == {
-        "nuts_id": "CH002",
-        "year": 2024,
-        "month": 7,
-        "species": "Culex pipiens",
-        "observed_present": 0,
-        "observation_record_count": 0,
-        # "reported_individual_count": 0.0,
-    }
+    assert august["pica_pica_observation_record_count_lag1"] == 2
+    assert august["turdus_merula_observation_record_count_lag1"] == 1
+    assert august["culex_pipiens_observation_record_count_lag1"] == 1
+    for prefix in ("pica_pica", "turdus_merula", "culex_pipiens"):
+        assert august[f"{prefix}_observed_present_lag1"] == 1
+        # No same-month leakage or invented reports in another region.
+        assert (
+            result.filter(pl.col("month") == 7)[
+                f"{prefix}_observation_record_count_lag1"
+            ].sum()
+            == 0
+        )
+        assert (
+            result.filter(pl.col("nuts_id") == "CH002")[
+                f"{prefix}_observed_present_lag1"
+            ].sum()
+            == 0
+        )
 
 
-def test_preprocess_occurrences_rejects_invalid_time_window(tmp_path: Path) -> None:
-    source = tmp_path / "birds.tsv"
+def test_one_month_lag_includes_previous_december_and_excludes_future_reports(
+    tmp_path: Path, fake_regions: None
+) -> None:
+    source = tmp_path / "birds.csv"
     _write_occurrences(
         source,
         [
-            {
-                "species": "Pica pica",
-                "year": "2024",
-                "month": "7",
-                "decimalLatitude": "46.0",
-                "decimalLongitude": "7.0",
-                "individualCount": "1",
-            }
+            _record(year="2023", month="11"),  # Outside the target window.
+            _record(year="2023", month="12"),  # January 2024.
+            _record(month="1"),
+            _record(month="1"),  # February 2024.
+            _record(month="11"),  # December 2024.
+            _record(month="12"),  # January 2025: exclude.
+            _record(year="2025", month="1"),  # Future: exclude.
         ],
+        separator=",",
     )
+    result = animal.preprocess_occurrences(source, end_year=2024, years=1)
+    region = result.filter(pl.col("nuts_id") == "CH001")
+    count = "pica_pica_observation_record_count_lag1"
+    assert region.filter(pl.col("month") == 1)[count].item() == 1
+    assert region.filter(pl.col("month") == 2)[count].item() == 2
+    assert region.filter(pl.col("month") == 12)[count].item() == 1
+    assert result[count].sum() == 4
+    assert result["year"].unique().to_list() == [2024]
 
-    with pytest.raises(ValueError, match="years must be at least 1"):
-        preprocess_occurrences([source], {"CH001"}, 2024, 0, lambda lon, lat: "CH001")
 
-
-def test_preprocess_occurrences_can_limit_each_source(
-    tmp_path: Path,
+def test_missing_invalid_and_fractional_fields_are_removed(
+    tmp_path: Path, fake_regions: None
 ) -> None:
     source = tmp_path / "birds.tsv"
     _write_occurrences(
         source,
         [
-            {
-                "species": "Pica pica",
-                "year": "2024",
-                "month": "7",
-                "decimalLatitude": "46.0",
-                "decimalLongitude": "7.0",
-                "individualCount": "1",
-            },
-            {
-                "species": "Turdus merula",
-                "year": "2024",
-                "month": "7",
-                "decimalLatitude": "46.0",
-                "decimalLongitude": "7.0",
-                "individualCount": "1",
-            },
+            _record(species="  Pica pica  "),  # Only valid report.
+            _record(year=None),
+            _record(year=""),
+            _record(year="unknown"),
+            _record(year="2024.5"),
+            _record(year="inf"),
+            _record(month="0"),
+            _record(month="13"),
+            _record(month="7.5"),
+            _record(month=None),
+            _record(decimalLatitude="91"),
+            _record(decimalLatitude="NaN"),
+            _record(decimalLongitude="181"),
+            _record(decimalLongitude="inf"),
+            _record(decimalLatitude=None),
+            _record(decimalLongitude="8"),  # No valid NUTS match.
+            _record(species=None),
+            _record(species=" "),
         ],
     )
+    result = animal.preprocess_occurrences(source, 2024, 1)
+    assert result["pica_pica_observation_record_count_lag1"].sum() == 1
 
-    result = preprocess_occurrences(
-        [source],
-        {"CH001"},
-        2024,
-        1,
-        lambda lon, lat: "CH001",
-        max_rows_per_source=1,
+
+def test_regional_establishment_records_are_not_counted_as_occurrences(
+    tmp_path: Path, fake_regions: None
+) -> None:
+    source = tmp_path / "mosquitoes.tsv"
+    _write_occurrences(
+        source,
+        [
+            _record(datasetKey="43411a7a-1503-4391-9791-e33801752053"),
+            _record(datasetKey="b2390da7-9704-4215-b038-3727df6e7fee"),
+            _record(datasetKey="observation-dataset"),
+            _record(datasetKey=None),
+        ],
     )
+    result = animal.preprocess_occurrences(source, 2024, 1)
+    assert result["pica_pica_observation_record_count_lag1"].sum() == 2
 
-    assert result.get_column("species").to_list() == ["Pica pica"] * 12
+
+def test_batches_preserve_counts_and_lookup_stays_on_the_calling_thread(
+    tmp_path: Path, fake_regions: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    batch = pl.DataFrame([_record(), _record()])
+    monkeypatch.setattr(animal, "_source_batches", lambda path: iter([batch, batch]))
+    calls: list[tuple[float, float, int]] = []
+
+    def lookup(lon: float, lat: float) -> str:
+        calls.append((lon, lat, get_ident()))
+        return "CH001"
+
+    monkeypatch.setattr(animal, "_lookup_nuts3_id", lookup)
+    result = animal.preprocess_occurrences(tmp_path / "batched.tsv", 2024, 1)
+    assert result["pica_pica_observation_record_count_lag1"].sum() == 4
+    assert calls == [(7.0, 46.0, get_ident())]
+
+
+def test_no_reports_in_target_window_keeps_species_features_at_zero(
+    tmp_path: Path, fake_regions: None
+) -> None:
+    source = tmp_path / "birds.tsv"
+    _write_occurrences(source, [_record(year="2030")])
+    result = animal.preprocess_occurrences(str(source), 2024, 2)
+    assert result.height == 2 * 12 * 2
+    assert result["pica_pica_observation_record_count_lag1"].sum() == 0
+    assert result["year"].unique().sort().to_list() == [2023, 2024]
+
+
+def test_missing_required_columns_raise_a_clear_error(
+    tmp_path: Path, fake_regions: None
+) -> None:
+    source = tmp_path / "incomplete.tsv"
+    pl.DataFrame({"species": ["Pica pica"]}).write_csv(source, separator="\t")
+    with pytest.raises(ValueError, match="missing columns"):
+        animal.preprocess_occurrences(source, 2024, 1)
+
+
+@pytest.mark.parametrize(
+    ("end_year", "years"),
+    [(2024, 0), (2024, -1), (0, 1), (10000, 1), (2024, 2025)],
+)
+def test_invalid_time_window(tmp_path: Path, end_year: int, years: int) -> None:
+    with pytest.raises(ValueError):
+        animal.preprocess_occurrences(tmp_path / "unused.tsv", end_year, years)
+
+
+def test_empty_source_list_is_rejected() -> None:
+    with pytest.raises(ValueError, match="at least one"):
+        animal.preprocess_occurrences([], 2024, 1)
 
 
 @pytest.mark.parametrize(
@@ -187,44 +245,43 @@ def test_preprocess_occurrences_can_limit_each_source(
 )
 def test_preprocessing_coastal(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
     longitude: float,
     latitude: float,
     coastal_region: str,
     radius: float,
     expected_count: int,
 ) -> None:
-    """Pass the real coastal examples from test_nuts3 through preprocessing."""
+    """Run the existing coastal examples through preprocessing and the lag."""
+    from zoonotic_risk_prediction.geo.nuts3 import (
+        get_nuts3_id_from_coordinates,
+        get_nuts3_id_within_distance,
+    )
+
     assert get_nuts3_id_from_coordinates(longitude, latitude) is None
-    source = tmp_path / "coastal_occurrences.csv"
-    pl.DataFrame(
-        {
-            "species": ["Culex pipiens"] * 3,
-            "year": ["2024.0"] * 3,
-            "month": ["7.0"] * 3,
-            # One inland EPFL report and two reports at the coastal point.
-            "decimalLongitude": [6.57, longitude, longitude],
-            "decimalLatitude": [46.52, latitude, latitude],
-        }
-    ).write_csv(source, separator="\t")
-
-    def lookup(lon: float, lat: float) -> str | None:
-        return get_nuts3_id_within_distance(lon, lat, radius)[0]
-
-    result = preprocess_occurrences(
-        [source], {"CH011", coastal_region}, 2024, 1, lookup
+    source = tmp_path / "coastal.csv"
+    _write_occurrences(
+        source,
+        [
+            _record(decimalLongitude="6.57", decimalLatitude="46.52"),
+            _record(decimalLongitude=str(longitude), decimalLatitude=str(latitude)),
+            _record(decimalLongitude=str(longitude), decimalLatitude=str(latitude)),
+        ],
     )
-
-    assert result.height == 24  # Two regions, twelve months, one species.
-    assert (
-        not result.select("nuts_id", "year", "month", "species").is_duplicated().any()
+    monkeypatch.setattr(animal, "_valid_nuts3_ids", lambda: {"CH011", coastal_region})
+    lookup: Callable[[float, float], str | None] = lambda lon, lat: (
+        get_nuts3_id_within_distance(lon, lat, radius)[0]
     )
-    july = result.filter(pl.col("month") == 7)
-    coast = july.filter(pl.col("nuts_id") == coastal_region).row(0, named=True)
-    assert coast["observation_record_count"] == expected_count
-    assert coast["observed_present"] == int(expected_count > 0)
-    assert (
-        july.filter(pl.col("nuts_id") == "CH011")["observation_record_count"].item()
-        == 1
-    )
-    assert result["observation_record_count"].sum() == 1 + expected_count
-    assert result.filter(pl.col("month") != 7)["observed_present"].sum() == 0
+    monkeypatch.setattr(animal, "_lookup_nuts3_id", lookup)
+    result = animal.preprocess_occurrences(source, 2024, 1)
+    count = "pica_pica_observation_record_count_lag1"
+    present = "pica_pica_observed_present_lag1"
+    assert result.height == 24
+    assert not result.select("nuts_id", "year", "month").is_duplicated().any()
+    august = result.filter(pl.col("month") == 8)
+    coast = august.filter(pl.col("nuts_id") == coastal_region).row(0, named=True)
+    assert coast[count] == expected_count
+    assert coast[present] == int(expected_count > 0)
+    assert august.filter(pl.col("nuts_id") == "CH011")[count].item() == 1
+    assert result[count].sum() == 1 + expected_count
+    assert result.filter(pl.col("month") != 8)[present].sum() == 0

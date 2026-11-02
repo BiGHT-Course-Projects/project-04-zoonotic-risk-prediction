@@ -1,17 +1,20 @@
-"""Monthly, species-level features from GBIF animal occurrence records.
+"""Monthly GBIF reporting features using NUTS 2021 and a one-month lag.
 
-GBIF records represent reports of observations, rather than a standardised
-animal survey.  The features emitted here therefore describe reporting:
-whether a species was reported and how many occurrence records were reported.
-Individual-count processing is commented out for later evaluation.
+Each public call returns one row per nuts_id, target year, and target month.
+Species stay separate in named feature columns. A report observed in December
+2023 contributes to January 2024, never to December 2023. Zero means no retained
+report, not confirmed biological absence. Individual counts remain disabled.
 """
 
-from collections.abc import Callable, Collection, Sequence
+import json
+import re
+from collections.abc import Iterator, Sequence
+from functools import lru_cache
 from pathlib import Path
 
 import polars as pl
 
-Nuts3Lookup = Callable[[float, float], str | None]
+from zoonotic_risk_prediction.paths import NUTS3_PATH
 
 _REQUIRED_COLUMNS = {
     "species",
@@ -19,150 +22,206 @@ _REQUIRED_COLUMNS = {
     "month",
     "decimalLatitude",
     "decimalLongitude",
-    # "individualCount",  # Disabled until the missing-count policy is decided.
+    # "individualCount",  # Re-enable after deciding how to handle missing counts.
 }
+# These datasets describe regional establishment, not point observations.
+_REGIONAL_STATUS_DATASETS = {
+    "43411a7a-1503-4391-9791-e33801752053",
+    "b2390da7-9704-4215-b038-3727df6e7fee",
+}
+_KEYS = ["nuts_id", "year", "month"]
 
 
-def _read_source(source: Path | str, max_rows: int | None = None) -> pl.DataFrame:
-    """Read one compact GBIF extract, accepting its TSV or CSV format."""
-    source = Path(source)
-    # GBIF extracts are occasionally named ``.csv`` despite using tab
-    # separators, so use the header rather than the file extension.
-    with source.open(encoding="utf-8") as source_file:
-        header = source_file.readline()
-    separator = "\t" if "\t" in header else ","
-    data = pl.read_csv(source, separator=separator, infer_schema=False, n_rows=max_rows)
-    missing = _REQUIRED_COLUMNS.difference(data.columns)
-    if missing:
+def _source_batches(source: Path) -> Iterator[pl.DataFrame]:
+    """Read only needed columns in bounded batches, including named CSVs with tabs."""
+    with source.open(encoding="utf-8-sig") as source_file:
+        separator = "\t" if "\t" in source_file.readline() else ","
+    data = pl.scan_csv(source, separator=separator, infer_schema=False)
+    columns = data.collect_schema().names()
+    if missing := _REQUIRED_COLUMNS.difference(columns):
         raise ValueError(f"GBIF source {source} is missing columns: {sorted(missing)}")
-    return data.select(sorted(_REQUIRED_COLUMNS))
+    selected = sorted(_REQUIRED_COLUMNS)
+    if "datasetKey" in columns:
+        selected.append("datasetKey")
+    # No spatial callbacks inside the Polars streaming workers.
+    yield from data.select(selected).collect_batches(chunk_size=50_000)
+
+
+def _valid_nuts3_ids() -> set[str]:
+    with NUTS3_PATH.open(encoding="utf-8") as reference:
+        return {
+            feature["properties"]["NUTS_ID"]
+            for feature in json.load(reference)["features"]
+        }
+
+
+def _lookup_nuts3_id(longitude: float, latitude: float) -> str | None:
+    # Import lazily so the preprocessing module can also be tested without
+    # loading the real boundary file. Keep the shared spatial helper unchanged.
+    from zoonotic_risk_prediction.geo.nuts3 import get_nuts3_id_within_distance
+
+    return get_nuts3_id_within_distance(longitude, latitude, max_distance_km=15)[0]
 
 
 def _normalise_records(
-    source: Path | str,
-    valid_nuts3_ids: Collection[str],
-    nuts3_lookup: Nuts3Lookup,
-    max_rows: int | None,
+    data: pl.DataFrame, start_year: int, end_year: int
 ) -> pl.DataFrame:
-    """Keep dated, georeferenced records and allocate them to valid NUTS3 IDs."""
-    data = _read_source(source, max_rows=max_rows).with_columns(
+    """Validate dates/coordinates, remove status records, and shift observation months."""
+    if "datasetKey" in data.columns:
+        data = data.filter(
+            ~pl.col("datasetKey").is_in(_REGIONAL_STATUS_DATASETS).fill_null(False)
+        )
+    data = data.with_columns(
         pl.col("species").str.strip_chars(),
-        # GBIF frequently serialises these integer fields as strings such as
-        # ``2024.0`` and ``7.0``.
-        pl.col("year").cast(pl.Float64, strict=False).cast(pl.Int64),
-        pl.col("month").cast(pl.Float64, strict=False).cast(pl.Int8),
+        pl.col("year").cast(pl.Float64, strict=False),
+        pl.col("month").cast(pl.Float64, strict=False),
         pl.col("decimalLatitude").cast(pl.Float64, strict=False),
         pl.col("decimalLongitude").cast(pl.Float64, strict=False),
         # pl.col("individualCount").cast(pl.Float64, strict=False),
-    )
-    data = data.filter(
+    ).filter(
         pl.col("species").is_not_null() & (pl.col("species") != ""),
-        pl.col("year").is_not_null(),
-        pl.col("month").is_between(1, 12),
-        pl.col("decimalLatitude").is_between(-90, 90),
-        pl.col("decimalLongitude").is_between(-180, 180),
+        pl.col("year").is_finite()
+        & pl.col("year").is_between(1, 9999)
+        & (pl.col("year") == pl.col("year").floor()),
+        pl.col("month").is_finite()
+        & pl.col("month").is_between(1, 12)
+        & (pl.col("month") == pl.col("month").floor()),
+        pl.col("decimalLatitude").is_finite()
+        & pl.col("decimalLatitude").is_between(-90, 90),
+        pl.col("decimalLongitude").is_finite()
+        & pl.col("decimalLongitude").is_between(-180, 180),
     )
-    # Run native spatial/projection calls on the calling Python thread rather
-    # than inside Polars worker callbacks, which caused native library crashes.
-    # Repeated observations at one location share the same lookup result.
-    coordinate_columns = ["decimalLongitude", "decimalLatitude"]
-    locations = data.select(coordinate_columns).unique()
-    locations = locations.with_columns(
-        pl.Series(
-            "nuts_id",
-            [nuts3_lookup(lon, lat) for lon, lat in locations.iter_rows()],
-            dtype=pl.String,
-        )
+    data = data.with_columns(
+        pl.col("year").cast(pl.Int64),
+        pl.col("month").cast(pl.Int8),
+    ).with_columns(
+        # Zero-based target-month index: adding the original 1-based month
+        # automatically shifts observations forward by one month.
+        (pl.col("year") * 12 + pl.col("month")).alias("_target_month")
     )
-    data = data.join(locations, on=coordinate_columns, how="left")
-    # data = data.with_columns(
-    #     pl.when(pl.col("individualCount") >= 0)
-    #     .then(pl.col("individualCount"))
-    #     .otherwise(None)
-    #     .alias("individualCount"),
-    # )
-    return data.filter(pl.col("nuts_id").is_in(valid_nuts3_ids))
+    return data.filter(
+        pl.col("_target_month").is_between(start_year * 12, end_year * 12 + 11)
+    ).with_columns(
+        (pl.col("_target_month") // 12).alias("year"),
+        (pl.col("_target_month") % 12 + 1).cast(pl.Int8).alias("month"),
+    )
 
 
 def preprocess_occurrences(
-    sources: Sequence[Path | str],
-    valid_nuts3_ids: Collection[str],
-    end_year: int,
-    years: int,
-    nuts3_lookup: Nuts3Lookup,
-    max_rows_per_source: int | None = None,
+    source: Path | str | Sequence[Path | str], end_year: int, years: int
 ) -> pl.DataFrame:
-    """Return monthly GBIF reporting features, retaining a row per species.
+    """Return a complete NUTS 2021 target-month table with separate species columns.
 
     Args:
-        sources: Compact GBIF CSV or TSV files. Every file must provide the
-            standard occurrence fields used by the project.
-        valid_nuts3_ids: Official NUTS3 IDs to retain after point allocation.
+        source: One GBIF CSV/TSV path, or a sequence of paths to combine.
         end_year: Final target year, inclusive.
-        years: Number of target years to produce.
-        nuts3_lookup: Maps ``(longitude, latitude)`` to a NUTS3 ID or ``None``.
-        max_rows_per_source: Optional cap for each source, useful for a quick
-            notebook smoke test. Omit it for the complete datasets.
+        years: Number of target years to return.
 
-    Returns:
-        A complete ``nuts_id | year | month | species`` panel with:
-        ``observed_present`` (0/1) and ``observation_record_count``.
-        Individual-count features are currently disabled.
-        A zero means no retained GBIF record,
-        not confirmed biological absence.
+    Features are named <species>_observed_present_lag1 and
+    <species>_observation_record_count_lag1, with lowercase species names
+    separated by underscores. Target month M uses observations from M-1 only.
+    January includes the previous December, even before the requested year range.
+    Spatial assignment uses the shared 15 km fallback on the calling Python
+    thread. Source files are read in batches; raw files are never overwritten.
     """
     if years < 1:
         raise ValueError("years must be at least 1")
+    start_year = end_year - years + 1
+    if not 1 <= start_year <= end_year <= 9999:
+        raise ValueError("requested years must be between 1 and 9999")
+    sources = (
+        [Path(source)] if isinstance(source, (str, Path)) else [Path(p) for p in source]
+    )
     if not sources:
         raise ValueError("at least one GBIF source is required")
-    if max_rows_per_source is not None and max_rows_per_source < 1:
-        raise ValueError("max_rows_per_source must be at least 1 when provided")
+    valid_ids = _valid_nuts3_ids()
+    species_names: set[str] = set()
+    aggregates: list[pl.DataFrame] = []
 
-    records = pl.concat(
-        [
-            _normalise_records(
-                source, valid_nuts3_ids, nuts3_lookup, max_rows_per_source
+    # Limit cache memory while reusing locations across batches and source files.
+    lookup = lru_cache(maxsize=50_000)(_lookup_nuts3_id)
+    for path in sources:
+        for batch in _source_batches(path):
+            species_names.update(
+                batch.get_column("species").str.strip_chars().drop_nulls().to_list()
             )
-            for source in sources
-        ],
-        how="vertical",
+            records = _normalise_records(batch, start_year, end_year)
+            if records.is_empty():
+                continue
+            coordinates = ["decimalLongitude", "decimalLatitude"]
+            locations = records.select(coordinates).unique()
+            locations = locations.with_columns(
+                pl.Series(
+                    "nuts_id",
+                    [lookup(lon, lat) for lon, lat in locations.iter_rows()],
+                    dtype=pl.String,
+                )
+            )
+            records = records.join(locations, on=coordinates, how="left").filter(
+                pl.col("nuts_id").is_in(valid_ids)
+            )
+            # records = records.with_columns(
+            #     pl.when(pl.col("individualCount") >= 0)
+            #     .then(pl.col("individualCount"))
+            #     .otherwise(None)
+            #     .alias("individualCount"),
+            # )
+            aggregates.append(
+                records.group_by(*_KEYS, "species").agg(
+                    pl.len().cast(pl.UInt64).alias("_record_count"),
+                    # Revisit missing counts before enabling individual totals.
+                    # pl.col("individualCount").sum().alias("_individual_count"),
+                )
+            )
+
+    panel = (
+        pl.DataFrame({"nuts_id": sorted(valid_ids)}, schema={"nuts_id": pl.String})
+        .join(
+            pl.DataFrame(
+                {"year": range(start_year, end_year + 1)}, schema={"year": pl.Int64}
+            ),
+            how="cross",
+        )
+        .join(
+            pl.DataFrame({"month": range(1, 13)}, schema={"month": pl.Int8}),
+            how="cross",
+        )
     )
-    species = records.select("species").unique().sort("species")
-    if species.is_empty():
-        return pl.DataFrame(
+    totals = (
+        pl.concat(aggregates)
+        .group_by(*_KEYS, "species")
+        .agg(pl.col("_record_count").sum())
+        if aggregates
+        else pl.DataFrame(
             schema={
                 "nuts_id": pl.String,
                 "year": pl.Int64,
                 "month": pl.Int8,
                 "species": pl.String,
-                "observed_present": pl.Int8,
-                "observation_record_count": pl.UInt32,
-                # "reported_individual_count": pl.Float64,
+                "_record_count": pl.UInt64,
             }
         )
-
-    aggregates = records.group_by("nuts_id", "year", "month", "species").agg(
-        pl.lit(1).cast(pl.Int8).alias("observed_present"),
-        pl.len().alias("observation_record_count"),
-        # Revisit missing-count handling before enabling this feature again.
-        # pl.col("individualCount").sum().cast(pl.Float64).alias("reported_individual_count"),
     )
-    target_years = pl.DataFrame({"year": range(end_year - years + 1, end_year + 1)})
-    panel = (
-        pl.DataFrame({"nuts_id": sorted(valid_nuts3_ids)})
-        .join(target_years, how="cross")
-        .join(
-            pl.DataFrame({"month": range(1, 13)}, schema={"month": pl.Int8}),
-            how="cross",
+    prefixes: set[str] = set()
+    for species in sorted(species_names.difference({""})):
+        prefix = re.sub(r"[^a-z0-9]+", "_", species.lower()).strip("_")
+        if not prefix or prefix in prefixes:
+            raise ValueError(f"Ambiguous species feature name: {species!r}")
+        prefixes.add(prefix)
+        present = f"{prefix}_observed_present_lag1"
+        count = f"{prefix}_observation_record_count_lag1"
+        species_totals = totals.filter(pl.col("species") == species).select(
+            *_KEYS, pl.col("_record_count").alias(count)
         )
-        .join(species, how="cross")
-    )
-    return (
-        panel.join(aggregates, on=["nuts_id", "year", "month", "species"], how="left")
-        .with_columns(
-            pl.col("observed_present").fill_null(0).cast(pl.Int8),
-            pl.col("observation_record_count").fill_null(0).cast(pl.UInt32),
-            # pl.col("reported_individual_count").fill_null(0.0),
+        panel = (
+            panel.join(species_totals, on=_KEYS, how="left")
+            .with_columns(pl.col(count).fill_null(0).cast(pl.UInt64))
+            .with_columns(
+                (pl.col(count) > 0).cast(pl.Int8).alias(present),
+                # pl.col("_individual_count").alias(f"{prefix}_reported_individual_count_lag1"),
+            )
         )
-        .sort("species", "nuts_id", "year", "month")
-    )
+        panel = panel.select(
+            *[c for c in panel.columns if c not in (present, count)], present, count
+        )
+    return panel.sort(_KEYS)

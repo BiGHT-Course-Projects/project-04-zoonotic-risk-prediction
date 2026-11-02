@@ -68,6 +68,7 @@ def test_default_source_processes_all_three_animal_files(
         yield pl.DataFrame([_record(species=species_by_path[path])])
 
     monkeypatch.setattr(animal, "_source_batches", batches)
+    monkeypatch.setattr(animal, "_source_row_count", lambda path: 1)
     result = animal.preprocess_animal(end_year=2024, years=1)
 
     assert read_paths == list(GBIF_ANIMAL_OBSERVATIONS_PATHS)
@@ -216,6 +217,8 @@ def test_batches_preserve_counts_and_lookup_stays_on_the_calling_thread(
     tmp_path: Path, fake_regions: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     batch = pl.DataFrame([_record(), _record()])
+    monkeypatch.setattr(animal, "_BATCH_SIZE", 2)
+    monkeypatch.setattr(animal, "_source_row_count", lambda path: 4)
     monkeypatch.setattr(animal, "_source_batches", lambda path: iter([batch, batch]))
     calls: list[tuple[float, float, int]] = []
 
@@ -227,6 +230,27 @@ def test_batches_preserve_counts_and_lookup_stays_on_the_calling_thread(
     result = animal.preprocess_animal(2024, 1, tmp_path / "batched.tsv")
     assert result["pica_pica_observation_record_count_lag1"].sum() == 4
     assert calls == [(7.0, 46.0, get_ident())]
+
+
+def test_batch_progress_counts_csv_records_and_reports_remaining(
+    tmp_path: Path,
+    fake_regions: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = tmp_path / "birds.tsv"
+    # A quoted multiline field must still count as one record, not two lines.
+    _write_occurrences(source, [_record(locality="line one\nline two")] * 5)
+    monkeypatch.setattr(animal, "_BATCH_SIZE", 2)
+
+    result = animal.preprocess_animal(2024, 1, source)
+
+    output = capsys.readouterr().out
+    assert "5 rows, 3 batches (up to 2 rows each)" in output
+    assert "batch 1/3 — 2 remaining" in output
+    assert "batch 2/3 — 1 remaining" in output
+    assert "batch 3/3 — 0 remaining" in output
+    assert result["pica_pica_observation_record_count_lag1"].sum() == 5
 
 
 def test_no_reports_in_target_window_keeps_species_features_at_zero(

@@ -31,10 +31,11 @@ _REGIONAL_STATUS_DATASETS = {
     "b2390da7-9704-4215-b038-3727df6e7fee",
 }
 _KEYS = ["nuts_id", "year", "month"]
+_BATCH_SIZE = 250_000
 
 
-def _source_batches(source: Path) -> Iterator[pl.DataFrame]:
-    """Read only needed columns in bounded batches, including named CSVs with tabs."""
+def _scan_source(source: Path) -> pl.LazyFrame:
+    """Select required columns, accepting named CSVs with tab separators."""
     with source.open(encoding="utf-8-sig") as source_file:
         separator = "\t" if "\t" in source_file.readline() else ","
     data = pl.scan_csv(source, separator=separator, infer_schema=False)
@@ -44,8 +45,17 @@ def _source_batches(source: Path) -> Iterator[pl.DataFrame]:
     selected = sorted(_REQUIRED_COLUMNS)
     if "datasetKey" in columns:
         selected.append("datasetKey")
-    # No spatial callbacks inside the Polars streaming workers.
-    yield from data.select(selected).collect_batches(chunk_size=50_000)
+    return data.select(selected)
+
+
+def _source_row_count(source: Path) -> int:
+    """Count CSV records, including quoted multiline fields, without loading them."""
+    return int(_scan_source(source).select(pl.len()).collect(engine="streaming").item())
+
+
+def _source_batches(source: Path) -> Iterator[pl.DataFrame]:
+    """Read 250,000 rows at a time without spatial callbacks in Polars workers."""
+    yield from _scan_source(source).collect_batches(chunk_size=_BATCH_SIZE)
 
 
 def _valid_nuts3_ids() -> set[str]:
@@ -127,7 +137,8 @@ def preprocess_animal(
     January includes the previous December, even before the requested year range.
     Spatial assignment uses the shared 15 km fallback on the calling Python
     thread. Source files are read in batches; raw files are never overwritten.
-    Terminal progress shows rows read, location assignment, and feature building.
+    Terminal progress shows total/remaining batches, location assignment, and
+    feature building. A preliminary row count provides accurate batch totals.
     """
     if years < 1:
         raise ValueError("years must be at least 1")
@@ -147,9 +158,16 @@ def preprocess_animal(
     # Limit cache memory while reusing locations across batches and source files.
     lookup = lru_cache(maxsize=50_000)(_lookup_nuts3_id)
     for file_index, path in enumerate(sources, start=1):
-        # The total row count is unknown: show an honest running counter rather
-        # than scan the entire file a second time just to calculate a percentage.
+        tqdm.write(f"Counting rows in {path.name}…")
+        total_rows = _source_row_count(path)
+        total_batches = (total_rows + _BATCH_SIZE - 1) // _BATCH_SIZE
+        batch_label = "batch" if total_batches == 1 else "batches"
+        tqdm.write(
+            f"{path.name}: {total_rows:,} rows, {total_batches:,} {batch_label} "
+            f"(up to {_BATCH_SIZE:,} rows each)."
+        )
         with tqdm(
+            total=total_rows,
             desc=f"[{file_index}/{len(sources)}] {path.name}",
             unit="rows",
             unit_scale=True,
@@ -157,15 +175,30 @@ def preprocess_animal(
             disable=None,
         ) as rows_progress:
             retained = 0
-            for batch in _source_batches(path):
-                rows_progress.update(batch.height)
+            for batch_index, batch in enumerate(_source_batches(path), start=1):
+                remaining_batches = total_batches - batch_index
+                tqdm.write(
+                    f"{path.name}: batch {batch_index:,}/{total_batches:,} "
+                    f"— {remaining_batches:,} remaining after this batch."
+                )
                 species_names.update(
                     batch.get_column("species").str.strip_chars().drop_nulls().to_list()
                 )
                 records = _normalise_records(batch, start_year, end_year)
                 if records.is_empty():
+                    rows_progress.update(batch.height)
+                    rows_progress.set_postfix(
+                        batch=f"{batch_index}/{total_batches}",
+                        remaining=remaining_batches,
+                        retained=retained,
+                    )
                     continue
-                rows_progress.set_postfix(stage="assigning NUTS3", retained=retained)
+                rows_progress.set_postfix(
+                    batch=f"{batch_index}/{total_batches}",
+                    remaining=remaining_batches,
+                    stage="assigning NUTS3",
+                    retained=retained,
+                )
                 coordinates = ["decimalLongitude", "decimalLatitude"]
                 locations = records.select(coordinates).unique()
                 locations = locations.with_columns(
@@ -203,7 +236,13 @@ def preprocess_animal(
                     )
                 )
                 retained += records.height
-                rows_progress.set_postfix(stage="reading", retained=retained)
+                rows_progress.update(batch.height)
+                rows_progress.set_postfix(
+                    batch=f"{batch_index}/{total_batches}",
+                    remaining=remaining_batches,
+                    stage="reading",
+                    retained=retained,
+                )
 
     tqdm.write(f"Building monthly features for {start_year}–{end_year}…")
     panel = (

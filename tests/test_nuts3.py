@@ -2,7 +2,7 @@ import polars as pl
 import pytest
 
 from zoonotic_risk_prediction.geo.nuts3 import (
-    convert_and_aggregate_month,
+    convert_and_aggregate_to_2021,
     convert_row_to_2021_nuts_version,
     get_nuts3_id_from_coordinates,
     get_nuts3_id_within_distance,
@@ -138,15 +138,15 @@ def test_distance_lookup_against_small_reference_dataset(
 
 def test_population_density_uses_area_weights():
     # Densities in people/km² must be weighted by area, not population.
-    month_df = pl.DataFrame(
+    period_df = pl.DataFrame(
         {
             "nuts3_id": ["BE221", "BE222"],
             "values": [100.0, 300.0],
         }
     )
 
-    converted = convert_and_aggregate_month(
-        month_df,
+    converted = convert_and_aggregate_to_2021(
+        period_df,
         source_version=2016,
         is_rate=True,
         weight="areaKm",
@@ -166,29 +166,31 @@ def test_population_density_uses_area_weights():
 
 @pytest.mark.parametrize("rate", [0.0, 25.0])
 def test_rate_already_nuts2021_is_preserved(rate):
-    month_df = pl.DataFrame(
+    period_df = pl.DataFrame(
         {
             "nuts3_id": ["CH011"],
             "values": [rate],
         }
     )
 
-    converted = convert_and_aggregate_month(month_df, source_version=2021, is_rate=True)
+    converted = convert_and_aggregate_to_2021(
+        period_df, source_version=2021, is_rate=True
+    )
     result = dict(converted.select("target_code", "values").iter_rows())
 
     assert result == pytest.approx({"CH011": rate})
 
 
-def test_rates_convert_larger_month():
-    month_df = pl.DataFrame(
+def test_rates_convert_larger_period():
+    period_df = pl.DataFrame(
         {
             "nuts3_id": ["BE221", "BE222", "BE325", "BE326"],
             "values": [10.0, 30.0, 0.0, 40.0],
         }
     )
 
-    converted = convert_and_aggregate_month(
-        month_df,
+    converted = convert_and_aggregate_to_2021(
+        period_df,
         source_version=2016,
         is_rate=True,
         weight="pop18",

@@ -25,7 +25,7 @@ from zoonotic_risk_prediction.paths import (
     NUTS3_PATH,
 )
 from zoonotic_risk_prediction.preprocessing.animal import (
-    preprocess_occurrences,
+    preprocess_animal,
 )
 
 
@@ -67,10 +67,10 @@ def main() -> None:
     )
 
     print("Processing the complete file…", flush=True)
-    result = preprocess_occurrences(
-        source=source,
+    result = preprocess_animal(
         end_year=args.end_year,
         years=args.end_year - args.start_year + 1,
+        source=source,
     )
 
     output.parent.mkdir(parents=True, exist_ok=True)

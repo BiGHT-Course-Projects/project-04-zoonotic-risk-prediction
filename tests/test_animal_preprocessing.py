@@ -1,11 +1,12 @@
 from collections.abc import Callable
-from inspect import signature
+from inspect import Parameter, signature
 from pathlib import Path
 from threading import get_ident
 
 import polars as pl
 import pytest
 
+from zoonotic_risk_prediction.paths import GBIF_ANIMAL_OBSERVATIONS_PATHS
 from zoonotic_risk_prediction.preprocessing import animal
 
 # Run from the repository root:
@@ -39,11 +40,39 @@ def fake_regions(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_preprocessing_uses_the_agreed_signature() -> None:
-    assert list(signature(animal.preprocess_occurrences).parameters) == [
-        "source",
+    parameters = signature(animal.preprocess_animal).parameters
+    assert list(parameters) == [
         "end_year",
         "years",
+        "source",
     ]
+    assert parameters["end_year"].default is Parameter.empty
+    assert parameters["years"].default is Parameter.empty
+    assert parameters["source"].default == GBIF_ANIMAL_OBSERVATIONS_PATHS
+
+
+def test_default_source_processes_all_three_animal_files(
+    fake_regions: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    species_by_path = dict(
+        zip(
+            GBIF_ANIMAL_OBSERVATIONS_PATHS,
+            ("Pica pica", "Culex pipiens", "Culex modestus"),
+            strict=True,
+        )
+    )
+    read_paths: list[Path] = []
+
+    def batches(path: Path):
+        read_paths.append(path)
+        yield pl.DataFrame([_record(species=species_by_path[path])])
+
+    monkeypatch.setattr(animal, "_source_batches", batches)
+    result = animal.preprocess_animal(end_year=2024, years=1)
+
+    assert read_paths == list(GBIF_ANIMAL_OBSERVATIONS_PATHS)
+    for prefix in ("pica_pica", "culex_pipiens", "culex_modestus"):
+        assert result[f"{prefix}_observation_record_count_lag1"].sum() == 1
 
 
 def test_species_have_separate_columns_and_complete_region_months(
@@ -68,7 +97,7 @@ def test_species_have_separate_columns_and_complete_region_months(
         ],
     )
 
-    result = animal.preprocess_occurrences([birds, mosquitoes], 2024, 1)
+    result = animal.preprocess_animal(2024, 1, [birds, mosquitoes])
 
     assert result.height == 2 * 12
     assert "species" not in result.columns
@@ -125,7 +154,7 @@ def test_one_month_lag_includes_previous_december_and_excludes_future_reports(
         ],
         separator=",",
     )
-    result = animal.preprocess_occurrences(source, end_year=2024, years=1)
+    result = animal.preprocess_animal(end_year=2024, years=1, source=source)
     region = result.filter(pl.col("nuts_id") == "CH001")
     count = "pica_pica_observation_record_count_lag1"
     assert region.filter(pl.col("month") == 1)[count].item() == 1
@@ -162,7 +191,7 @@ def test_missing_invalid_and_fractional_fields_are_removed(
             _record(species=" "),
         ],
     )
-    result = animal.preprocess_occurrences(source, 2024, 1)
+    result = animal.preprocess_animal(2024, 1, source)
     assert result["pica_pica_observation_record_count_lag1"].sum() == 1
 
 
@@ -179,7 +208,7 @@ def test_regional_establishment_records_are_not_counted_as_occurrences(
             _record(datasetKey=None),
         ],
     )
-    result = animal.preprocess_occurrences(source, 2024, 1)
+    result = animal.preprocess_animal(2024, 1, source)
     assert result["pica_pica_observation_record_count_lag1"].sum() == 2
 
 
@@ -195,7 +224,7 @@ def test_batches_preserve_counts_and_lookup_stays_on_the_calling_thread(
         return "CH001"
 
     monkeypatch.setattr(animal, "_lookup_nuts3_id", lookup)
-    result = animal.preprocess_occurrences(tmp_path / "batched.tsv", 2024, 1)
+    result = animal.preprocess_animal(2024, 1, tmp_path / "batched.tsv")
     assert result["pica_pica_observation_record_count_lag1"].sum() == 4
     assert calls == [(7.0, 46.0, get_ident())]
 
@@ -205,7 +234,7 @@ def test_no_reports_in_target_window_keeps_species_features_at_zero(
 ) -> None:
     source = tmp_path / "birds.tsv"
     _write_occurrences(source, [_record(year="2030")])
-    result = animal.preprocess_occurrences(str(source), 2024, 2)
+    result = animal.preprocess_animal(2024, 2, str(source))
     assert result.height == 2 * 12 * 2
     assert result["pica_pica_observation_record_count_lag1"].sum() == 0
     assert result["year"].unique().sort().to_list() == [2023, 2024]
@@ -217,7 +246,7 @@ def test_missing_required_columns_raise_a_clear_error(
     source = tmp_path / "incomplete.tsv"
     pl.DataFrame({"species": ["Pica pica"]}).write_csv(source, separator="\t")
     with pytest.raises(ValueError, match="missing columns"):
-        animal.preprocess_occurrences(source, 2024, 1)
+        animal.preprocess_animal(2024, 1, source)
 
 
 @pytest.mark.parametrize(
@@ -226,12 +255,12 @@ def test_missing_required_columns_raise_a_clear_error(
 )
 def test_invalid_time_window(tmp_path: Path, end_year: int, years: int) -> None:
     with pytest.raises(ValueError):
-        animal.preprocess_occurrences(tmp_path / "unused.tsv", end_year, years)
+        animal.preprocess_animal(end_year, years, tmp_path / "unused.tsv")
 
 
 def test_empty_source_list_is_rejected() -> None:
     with pytest.raises(ValueError, match="at least one"):
-        animal.preprocess_occurrences([], 2024, 1)
+        animal.preprocess_animal(2024, 1, [])
 
 
 @pytest.mark.parametrize(
@@ -273,7 +302,7 @@ def test_preprocessing_coastal(
         get_nuts3_id_within_distance(lon, lat, radius)[0]
     )
     monkeypatch.setattr(animal, "_lookup_nuts3_id", lookup)
-    result = animal.preprocess_occurrences(source, 2024, 1)
+    result = animal.preprocess_animal(2024, 1, source)
     count = "pica_pica_observation_record_count_lag1"
     present = "pica_pica_observed_present_lag1"
     assert result.height == 24

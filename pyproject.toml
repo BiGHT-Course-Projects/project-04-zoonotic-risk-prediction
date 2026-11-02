@@ -22,6 +22,7 @@ dependencies = [
     "pygbif>=0.7.0",
     "pyproj>=3.7.0",
     "seaborn>=0.13.2",
+    "tqdm>=4.70.1",
     "xarray>=2026.9.0",
 ]
 

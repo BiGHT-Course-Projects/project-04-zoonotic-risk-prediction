@@ -2187,6 +2187,7 @@ dependencies = [
     { name = "pyproj", version = "3.7.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "pyproj", version = "3.8.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "seaborn" },
+    { name = "tqdm" },
     { name = "xarray" },
 ]
 
@@ -2219,6 +2220,7 @@ requires-dist = [
     { name = "pygbif", specifier = ">=0.7.0" },
     { name = "pyproj", specifier = ">=3.7.0" },
     { name = "seaborn", specifier = ">=0.13.2" },
+    { name = "tqdm", specifier = ">=4.70.1" },
     { name = "xarray", specifier = ">=2026.9.0" },
 ]
 

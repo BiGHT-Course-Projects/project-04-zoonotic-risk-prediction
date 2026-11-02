@@ -13,6 +13,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import polars as pl
+from tqdm import tqdm
 
 from zoonotic_risk_prediction.paths import GBIF_ANIMAL_OBSERVATIONS_PATHS, NUTS3_PATH
 
@@ -126,6 +127,7 @@ def preprocess_animal(
     January includes the previous December, even before the requested year range.
     Spatial assignment uses the shared 15 km fallback on the calling Python
     thread. Source files are read in batches; raw files are never overwritten.
+    Terminal progress shows rows read, location assignment, and feature building.
     """
     if years < 1:
         raise ValueError("years must be at least 1")
@@ -137,46 +139,73 @@ def preprocess_animal(
     )
     if not sources:
         raise ValueError("at least one GBIF source is required")
+    tqdm.write("Loading NUTS 2021 boundaries…")
     valid_ids = _valid_nuts3_ids()
     species_names: set[str] = set()
     aggregates: list[pl.DataFrame] = []
 
     # Limit cache memory while reusing locations across batches and source files.
     lookup = lru_cache(maxsize=50_000)(_lookup_nuts3_id)
-    for path in sources:
-        for batch in _source_batches(path):
-            species_names.update(
-                batch.get_column("species").str.strip_chars().drop_nulls().to_list()
-            )
-            records = _normalise_records(batch, start_year, end_year)
-            if records.is_empty():
-                continue
-            coordinates = ["decimalLongitude", "decimalLatitude"]
-            locations = records.select(coordinates).unique()
-            locations = locations.with_columns(
-                pl.Series(
-                    "nuts_id",
-                    [lookup(lon, lat) for lon, lat in locations.iter_rows()],
-                    dtype=pl.String,
+    for file_index, path in enumerate(sources, start=1):
+        # The total row count is unknown: show an honest running counter rather
+        # than scan the entire file a second time just to calculate a percentage.
+        with tqdm(
+            desc=f"[{file_index}/{len(sources)}] {path.name}",
+            unit="rows",
+            unit_scale=True,
+            dynamic_ncols=True,
+            disable=None,
+        ) as rows_progress:
+            retained = 0
+            for batch in _source_batches(path):
+                rows_progress.update(batch.height)
+                species_names.update(
+                    batch.get_column("species").str.strip_chars().drop_nulls().to_list()
                 )
-            )
-            records = records.join(locations, on=coordinates, how="left").filter(
-                pl.col("nuts_id").is_in(valid_ids)
-            )
-            # records = records.with_columns(
-            #     pl.when(pl.col("individualCount") >= 0)
-            #     .then(pl.col("individualCount"))
-            #     .otherwise(None)
-            #     .alias("individualCount"),
-            # )
-            aggregates.append(
-                records.group_by(*_KEYS, "species").agg(
-                    pl.len().cast(pl.UInt64).alias("_record_count"),
-                    # Revisit missing counts before enabling individual totals.
-                    # pl.col("individualCount").sum().alias("_individual_count"),
+                records = _normalise_records(batch, start_year, end_year)
+                if records.is_empty():
+                    continue
+                rows_progress.set_postfix(stage="assigning NUTS3", retained=retained)
+                coordinates = ["decimalLongitude", "decimalLatitude"]
+                locations = records.select(coordinates).unique()
+                locations = locations.with_columns(
+                    pl.Series(
+                        "nuts_id",
+                        [
+                            lookup(lon, lat)
+                            for lon, lat in tqdm(
+                                locations.iter_rows(),
+                                total=locations.height,
+                                desc="  NUTS3 locations in this batch",
+                                unit="locations",
+                                dynamic_ncols=True,
+                                leave=False,
+                                disable=None,
+                            )
+                        ],
+                        dtype=pl.String,
+                    )
                 )
-            )
+                records = records.join(locations, on=coordinates, how="left").filter(
+                    pl.col("nuts_id").is_in(valid_ids)
+                )
+                # records = records.with_columns(
+                #     pl.when(pl.col("individualCount") >= 0)
+                #     .then(pl.col("individualCount"))
+                #     .otherwise(None)
+                #     .alias("individualCount"),
+                # )
+                aggregates.append(
+                    records.group_by(*_KEYS, "species").agg(
+                        pl.len().cast(pl.UInt64).alias("_record_count"),
+                        # Revisit missing counts before enabling individual totals.
+                        # pl.col("individualCount").sum().alias("_individual_count"),
+                    )
+                )
+                retained += records.height
+                rows_progress.set_postfix(stage="reading", retained=retained)
 
+    tqdm.write(f"Building monthly features for {start_year}–{end_year}…")
     panel = (
         pl.DataFrame({"nuts_id": sorted(valid_ids)}, schema={"nuts_id": pl.String})
         .join(
@@ -206,7 +235,13 @@ def preprocess_animal(
         )
     )
     prefixes: set[str] = set()
-    for species in sorted(species_names.difference({""})):
+    for species in tqdm(
+        sorted(species_names.difference({""})),
+        desc="Building species columns",
+        unit="species",
+        dynamic_ncols=True,
+        disable=None,
+    ):
         prefix = re.sub(r"[^a-z0-9]+", "_", species.lower()).strip("_")
         if not prefix or prefix in prefixes:
             raise ValueError(f"Ambiguous species feature name: {species!r}")
@@ -227,4 +262,6 @@ def preprocess_animal(
         panel = panel.select(
             *[c for c in panel.columns if c not in (present, count)], present, count
         )
-    return panel.sort(_KEYS)
+    result = panel.sort(_KEYS)
+    tqdm.write(f"Animal preprocessing finished: {result.height:,} region-month rows.")
+    return result

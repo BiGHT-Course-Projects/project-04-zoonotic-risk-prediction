@@ -114,9 +114,16 @@ def _fill_missing_nuts3(data: pl.DataFrame) -> pl.DataFrame:
     return pl.concat([data, extra.select(data.columns)])
 
 
-def preprocess_environemnt(source: Path = ENVIRONMENT_ERA5_PATH) -> pl.DataFrame:
-    """Return monthly NUTS3 means, giving each retained grid point equal weight."""
+def preprocess_environemnt(
+    end_year: int, years: int, source: Path = ENVIRONMENT_ERA5_PATH
+) -> pl.DataFrame:
+    """Return monthly NUTS3 means, giving each retained grid point equal weight for the requested years, including end_year."""
+    if years < 1:
+        raise ValueError("years must be at least 1")
+    start_year = end_year - years + 1
+
     data = _read_environment(source)
+    data = data.filter(pl.col("year").is_between(start_year, end_year))
     data = _remove_null_rows(data)
     data = _map_to_nuts3(data)
     data = _fill_missing_nuts3(data)

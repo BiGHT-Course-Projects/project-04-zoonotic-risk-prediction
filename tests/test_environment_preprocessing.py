@@ -1,0 +1,194 @@
+from pathlib import Path
+
+import geopandas as gpd
+import numpy as np
+import polars as pl
+import pytest
+import xarray as xr
+from shapely.geometry import box
+
+from zoonotic_risk_prediction.preprocessing import environment
+
+
+def _write_netcdf(path: Path, times: list[str], values: np.ndarray) -> None:
+    """Write a small grid with distinct values for each environmental variable."""
+    dataset = xr.Dataset(
+        {
+            name: (("valid_time", "latitude", "longitude"), values + index)
+            for index, name in enumerate(environment.VARIABLES)
+        },
+        coords={
+            "valid_time": np.array(times, dtype="datetime64[ns]"),
+            "latitude": [46.5],
+            "longitude": [0.0, 6.5, 6.75],
+        },
+    )
+    # Check that the reader handles dimensions stored in a different order.
+    dataset.transpose("longitude", "valid_time", "latitude").to_netcdf(path)
+
+
+def _weather_rows(
+    longitudes: list[float], months: list[int], values: list[float]
+) -> pl.DataFrame:
+    return pl.DataFrame(
+        {
+            "year": [2020] * len(values),
+            "month": months,
+            "latitude": [46.5] * len(values),
+            "longitude": longitudes,
+            **{name: values for name in environment.VARIABLES},
+        }
+    )
+
+
+def test_read_environment_preserves_dates_coordinates_and_variables(
+    tmp_path: Path,
+) -> None:
+    """Read monthly values in the correct order despite transposed NetCDF dimensions."""
+    source = tmp_path / "environment.nc"
+    _write_netcdf(
+        source,
+        ["2020-12-01T06:00", "2021-01-01"],
+        np.array([[[10.0, 20.0, 30.0]], [[40.0, 50.0, 60.0]]]),
+    )
+
+    data = environment._read_environment(source)
+
+    assert isinstance(data, pl.DataFrame)
+    assert len(data) == 6
+    assert data.select("year", "month", "latitude", "longitude").rows() == [
+        (2020, 12, 46.5, 0.0),
+        (2020, 12, 46.5, 6.5),
+        (2020, 12, 46.5, 6.75),
+        (2021, 1, 46.5, 0.0),
+        (2021, 1, 46.5, 6.5),
+        (2021, 1, 46.5, 6.75),
+    ]
+    for index, name in enumerate(environment.VARIABLES):
+        assert data.get_column(name).to_list() == pytest.approx(
+            [10 + index, 20 + index, 30 + index, 40 + index, 50 + index, 60 + index]
+        )
+
+
+def test_read_environment_rejects_duplicate_months(tmp_path: Path) -> None:
+    """Reject two timestamps in the same year and month."""
+    source = tmp_path / "duplicate.nc"
+    _write_netcdf(source, ["2020-01-01", "2020-01-15"], np.ones((2, 1, 3)))
+
+    with pytest.raises(ValueError, match="Expected one timestamp per month"):
+        environment._read_environment(source)
+
+
+def test_cleaning_removes_incomplete_rows_but_keeps_zero_and_negative_values() -> None:
+    """Remove nulls, NaN, infinity, and invalid coordinates without losing valid zeros."""
+    data = _weather_rows([6.5] * 7, list(range(1, 8)), [280.0] * 7).with_columns(
+        pl.Series("t2m", [None, np.nan, 280.0, 280.0, 280.0, 0.0, -5.0]),
+        pl.Series("swvl2", [1.0, 1.0, np.inf, 1.0, 1.0, 0.0, 1.0]),
+        pl.Series("longitude", [6.5, 6.5, 6.5, None, 6.5, 6.5, 6.5]),
+        pl.Series("latitude", [46.5, 46.5, 46.5, 46.5, -np.inf, 46.5, 46.5]),
+    )
+
+    cleaned = environment._remove_null_rows(data)
+
+    assert cleaned.get_column("month").to_list() == [6, 7]
+    assert cleaned.get_column("t2m").to_list() == [0.0, -5.0]
+
+
+def test_mapping_looks_up_each_coordinate_once_and_drops_unmatched_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reuse coordinate assignments across months and remove unmatched points."""
+    data = _weather_rows(
+        [6.5, 6.5, 0.0, 0.0], [1, 2, 1, 2], [280.0, 290.0, 999.0, 999.0]
+    )
+    calls = []
+
+    def lookup(longitude: float, latitude: float) -> str | None:
+        calls.append((longitude, latitude))
+        return "REGION_A" if longitude == 6.5 else None
+
+    monkeypatch.setattr(environment, "get_nuts3_id_from_coordinates", lookup)
+
+    mapped = environment._map_to_nuts3(data).sort("month")
+
+    assert sorted(calls) == [(0.0, 46.5), (6.5, 46.5)]
+    assert mapped.select("nuts_id", "month", "t2m").to_dicts() == [
+        {"nuts_id": "REGION_A", "month": 1, "t2m": 280.0},
+        {"nuts_id": "REGION_A", "month": 2, "t2m": 290.0},
+    ]
+
+
+def test_averaging_keeps_regions_years_and_months_separate() -> None:
+    """Average points within each region-month without combining different periods."""
+    data = _weather_rows([6.5] * 5, [1, 1, 2, 1, 1], [10.0, 30.0, 40.0, 60.0, 80.0])
+    data = data.with_columns(
+        pl.Series("nuts_id", ["A", "A", "A", "B", "A"]),
+        pl.Series("year", [2020, 2020, 2020, 2020, 2021]),
+    )
+
+    result = environment._average_by_nuts3(data)
+
+    assert result.select("nuts_id", "year", "month", "t2m").rows() == [
+        ("A", 2020, 1, 20.0),
+        ("A", 2020, 2, 40.0),
+        ("A", 2021, 1, 80.0),
+        ("B", 2020, 1, 60.0),
+    ]
+    for name in environment.VARIABLES:
+        assert result.get_column(name).to_list() == [20.0, 40.0, 80.0, 60.0]
+
+
+def test_preprocessing_cleans_maps_fills_missing_regions_and_averages(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test the complete pipeline with synthetic regions and a real temporary NetCDF."""
+    source = tmp_path / "environment.nc"
+    _write_netcdf(
+        source,
+        ["2020-01-01", "2020-02-01"],
+        np.array([[[999.0, 280.0, 284.0]], [[999.0, np.nan, 294.0]]]),
+    )
+    # REGION_B has no grid centres. Its closest retained point is (6.75, 46.5).
+    regions = gpd.GeoDataFrame(
+        {"NUTS_ID": ["REGION_A", "REGION_B", "OUTSIDE"]},
+        geometry=[
+            box(6.4, 46.4, 6.9, 46.6),
+            box(7.0, 46.4, 7.1, 46.6),
+            box(80.0, 46.0, 81.0, 47.0),
+        ],
+        crs=4326,
+    )
+    monkeypatch.setattr(environment.gpd, "read_file", lambda source: regions.copy())
+    monkeypatch.setattr(environment, "EUROPE_BOUNDS", (-25, 34, 40, 72))
+    monkeypatch.setattr(
+        environment,
+        "get_nuts3_id_from_coordinates",
+        lambda longitude, latitude: "REGION_A" if longitude > 6 else None,
+    )
+
+    result = environment.preprocess_environemnt(end_year=2020, years=1, source=source)
+
+    assert isinstance(result, pl.DataFrame)
+    assert result.columns == ["nuts_id", "year", "month", *environment.VARIABLES]
+    assert result.select("nuts_id", "year", "month").rows() == [
+        ("REGION_A", 2020, 1),
+        ("REGION_A", 2020, 2),
+        ("REGION_B", 2020, 1),
+        ("REGION_B", 2020, 2),
+    ]
+    for index, name in enumerate(environment.VARIABLES):
+        assert result.get_column(name).to_list() == pytest.approx(
+            [282 + index, 294 + index, 284 + index, 294 + index]
+        )
+
+    mapped = environment._map_to_nuts3(
+        environment._remove_null_rows(environment._read_environment(source))
+    )
+    filled = environment._fill_missing_nuts3(mapped)
+    assert (
+        filled.filter(pl.col("nuts_id") == "REGION_A").to_dicts() == mapped.to_dicts()
+    )
+    assert "OUTSIDE" not in filled.get_column("nuts_id").to_list()
+    # Filling already-covered regions must leave every row unchanged.
+    assert environment._fill_missing_nuts3(filled).to_dicts() == filled.to_dicts()

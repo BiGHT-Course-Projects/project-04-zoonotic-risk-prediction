@@ -125,3 +125,13 @@ We will thus put a great effort in making our predictions performant but also ac
 - **Options considered:** NUTS 3 2021 version or NUTS 3 2024 version.
 - **Rationale:** NUTS 2021 covers the UK and is supported by existing conversion tools, whereas the 2024 version would require additional conversion work without tool support.
 - **Impact / follow-up:** Convert datasets that use a different NUTS version to NUTS 2021, using interpolation based on population proportions where regions have changed.
+
+---
+
+### 2026-10-31
+
+- **Decision:** Assign the nearest mapped weather point to NUTS 3 regions without ERA5 grid points.
+- **Context:** The 0.25° ERA5 grid leaves some small or narrow nuts regions without a grid-point centre inside their boundaries.
+- **Options considered:** Remove these regions or assign nearby weather data.
+- **Rationale:** Preserve geographical coverage and avoid excluding regions solely because of the weather grid’s resolution.
+- **Impact / follow-up:** Use the nearest mapped point to a representative location inside each missing region, consistently across months. Treat these values as spatial approximations and assess their impact during modelling.

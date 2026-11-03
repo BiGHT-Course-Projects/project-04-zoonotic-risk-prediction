@@ -16,10 +16,6 @@ from typing import cast
 import polars as pl
 from numbers_parser import Document
 
-from zoonotic_risk_prediction.geo.nuts3 import (
-    convert_and_aggregate_to_2021,
-    load_matrix,
-)
 from zoonotic_risk_prediction.paths import NUTS_VERSIONS_DIR
 
 AGE_FEATURES = {
@@ -137,6 +133,11 @@ def _convert_annual(
     rows = annual.select("nuts_id", value_column).drop_nulls(value_column)
     if rows.is_empty() or source_version in (2021, 2024):
         return rows
+
+    from zoonotic_risk_prediction.geo.nuts3 import (
+        convert_and_aggregate_to_2021,
+        load_matrix,
+    )
 
     matrix = load_matrix(source_version)
     matrix_codes = set(matrix[f"code_v{source_version}"].dropna())

@@ -4,34 +4,13 @@ Returns nuts_id | year | human_cases. Missing or nonnumeric counts become zero.
 GAUL codes use the notebook's manual mapping. Only valid 2021 NUTS3 IDs remain.
 """
 
-import json
-from functools import lru_cache
 from pathlib import Path
 
 import polars as pl
 
 from zoonotic_risk_prediction.constants import GAUL_TO_NUTS3_2021
-from zoonotic_risk_prediction.paths import NUTS3_PATH
-
-TARGET_START_YEAR = 2022
-TARGET_END_YEAR = 2025
-
-
-@lru_cache(maxsize=1)
-def _load_nuts3_ids() -> tuple[str, ...]:
-    """Load and cache the unique 2021 NUTS3 identifiers."""
-    with NUTS3_PATH.open(encoding="utf-8") as source:
-        features = json.load(source)["features"]
-
-    return tuple(
-        sorted(
-            {
-                feature["properties"]["NUTS_ID"]
-                for feature in features
-                if feature["properties"]["LEVL_CODE"] == 3
-            }
-        )
-    )
+from zoonotic_risk_prediction.geo.nuts3 import _load_nuts3_ids
+from zoonotic_risk_prediction.paths import TARGETS_HUMAN_YEARLY_DIR
 
 
 def _read_targets_data(source: Path) -> pl.DataFrame:

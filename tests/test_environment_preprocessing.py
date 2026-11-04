@@ -159,7 +159,7 @@ def test_preprocessing_cleans_maps_fills_missing_regions_and_averages(
         ],
         crs=4326,
     )
-    monkeypatch.setattr(environment.gpd, "read_file", lambda source: regions.copy())
+    monkeypatch.setattr(environment, "_load_nuts3_regions", lambda: regions.copy())
     monkeypatch.setattr(environment, "EUROPE_BOUNDS", (-25, 34, 40, 72))
     monkeypatch.setattr(
         environment,

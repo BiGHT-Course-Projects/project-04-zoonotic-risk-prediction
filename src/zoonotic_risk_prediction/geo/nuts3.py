@@ -1,7 +1,9 @@
 from functools import lru_cache
 from math import cos, radians
+from pathlib import Path
 from typing import Any
 
+import geopandas as gpd
 import numpy as np
 import pandas as pd
 import polars as pl
@@ -12,7 +14,39 @@ from shapely import transform as shapely_transform
 from shapely.geometry import Point, box
 from shapely.strtree import STRtree
 
-from zoonotic_risk_prediction.paths import NUTS3_PATH, NUTS_CONVERSION_MATRIX_DIR
+from zoonotic_risk_prediction.paths import (
+    NUTS3_PATH,
+    NUTS_CONVERSION_MATRIX_DIR,
+    NUTS_VERSIONS_DIR,
+)
+
+
+def _load_nuts3_regions(
+    edition: int | None = None, *, reference_dir: Path = NUTS_VERSIONS_DIR
+) -> gpd.GeoDataFrame:
+    """Read the geometries and attributes from the default 2021 boundaries or a named 20M edition."""
+    path = (
+        NUTS3_PATH
+        if edition is None
+        else reference_dir / f"NUTS_RG_20M_{edition}_4326_LEVL_3.geojson"
+    )
+    if not path.exists():
+        raise FileNotFoundError(path)
+    return gpd.read_file(path)
+
+
+@lru_cache(maxsize=8)
+def _load_nuts3_ids(
+    edition: int | None = None, *, reference_dir: Path = NUTS_VERSIONS_DIR
+) -> tuple[str, ...]:
+    """Return sorted IDs from the default 2021 boundaries or a named 20M edition."""
+    regions = _load_nuts3_regions(edition, reference_dir=reference_dir)
+    if {"LEVL_CODE", "NUTS_ID"}.issubset(regions.columns):
+        ids = regions.loc[regions["LEVL_CODE"] == 3, "NUTS_ID"].dropna()
+        valid_ids = ids[ids != ""].unique()
+        if len(valid_ids):
+            return tuple(sorted(valid_ids))
+    raise ValueError(f"NUTS3 reference contains no level-3 IDs for {edition or 2021}")
 
 
 @lru_cache(maxsize=1)

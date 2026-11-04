@@ -1,0 +1,22 @@
+# This POC pairs annual ECDC targets with the same year's monthly feature means.
+# Relative paths resolve from the project root; target years are inclusive.
+end_year: 2025
+years: 4
+
+# features: null selects every registered preprocessor before applying exclude.
+features: null
+exclude: []
+
+sources:
+  targets: data/raw/human_yearly
+  density: data/raw/regional_demographic/estat_demo_r_d3dens.tsv.gz
+  gdp: data/raw/regional_demographic/estat_nama_10r_3gdp.tsv.gz
+  population: data/raw/regional_demographic/estat_demo_r_population.tsv.gz
+  urban_rural: data/raw/regional_demographic/NUTS2021.numbers
+  animal:
+    - data/raw/GBIF_datasets/birds_reduced_with_provenance.tsv
+    - data/raw/GBIF_datasets/culex_pipiens.csv
+    - data/raw/GBIF_datasets/culex_modestus.csv
+  environment: data/raw/environment/era5_monthly_europe.nc
+
+output_dir: data/processed

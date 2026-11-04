@@ -1,4 +1,4 @@
-"""Hydra entry point for combining targets and preprocessed feature frames."""
+"""Hydra entry point for the yearly open-source-target preprocessing POC."""
 
 import logging
 import sys
@@ -13,14 +13,11 @@ if str(SOURCE_ROOT) not in sys.path:
 
 import hydra
 from omegaconf import DictConfig, OmegaConf
-from zoonotic_risk_prediction.preprocessing.target_preprocessing import (
-    preprocess_target,
-)
 
 from zoonotic_risk_prediction.preprocessing.animal import preprocess_animal
 from zoonotic_risk_prediction.preprocessing.combine import (
     Preprocessor,
-    combine_to_parquet,
+    combine_yearly_poc_to_parquet,
     select_features,
 )
 from zoonotic_risk_prediction.preprocessing.demographics import (
@@ -30,6 +27,7 @@ from zoonotic_risk_prediction.preprocessing.demographics import (
     preprocess_urban_rural,
 )
 from zoonotic_risk_prediction.preprocessing.environment import preprocess_environment
+from zoonotic_risk_prediction.preprocessing.targets_yearly import preprocess_targets
 
 
 def _project_path(value: str) -> Path:
@@ -41,7 +39,7 @@ def _project_path(value: str) -> Path:
 def _source_paths(
     sources: DictConfig, required_names: Collection[str]
 ) -> dict[str, object]:
-    """Resolve and validate only the sources required for this run."""
+    """Resolve and validate only the sources required for this POC run."""
     configured = OmegaConf.to_container(sources, resolve=True)
     if not isinstance(configured, dict):
         raise TypeError("sources must be a mapping")
@@ -60,7 +58,7 @@ def _source_paths(
 
 
 def _preprocessors() -> Mapping[str, Preprocessor]:
-    """Return the feature registry with the shared preprocessing signature."""
+    """Return the monthly feature registry used by the yearly POC."""
     return cast(
         Mapping[str, Preprocessor],
         {
@@ -75,28 +73,30 @@ def _preprocessors() -> Mapping[str, Preprocessor]:
 
 
 @hydra.main(
-    version_base=None, config_path="../configs/preprocessing", config_name="config"
+    version_base=None,
+    config_path="../configs/preprocessing",
+    config_name="yearly_poc",
 )
 def main(cfg: DictConfig) -> None:
-    """Build one target-anchored feature table from the configured sources."""
+    """Build a yearly POC table from annual targets and monthly feature means."""
     logger = logging.getLogger(__name__)
     preprocessors = _preprocessors()
     features = list(cfg.features) if cfg.features is not None else None
     exclude = list(cfg.exclude)
     selected = select_features(preprocessors, features, exclude)
     sources = _source_paths(cfg.sources, ["targets", *selected])
-    output = combine_to_parquet(
+    output = combine_yearly_poc_to_parquet(
         sources.pop("targets"),
         sources,
         _project_path(cfg.output_dir),
         cfg.end_year,
         cfg.years,
-        target_preprocessor=preprocess_target,
+        target_preprocessor=preprocess_targets,
         preprocessors=preprocessors,
         features=selected,
         logger=logger,
     )
-    logger.info("Feature combination complete: %s", output)
+    logger.info("Yearly POC preprocessing complete: %s", output)
 
 
 if __name__ == "__main__":

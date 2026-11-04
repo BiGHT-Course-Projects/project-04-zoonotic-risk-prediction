@@ -83,3 +83,19 @@ Override values for one run, for example:
 ```bash
 uv run python scripts/preprocess.py end_year=2023 exclude=[environment]
 ```
+
+### Yearly POC
+
+The open-source-target POC uses annual ECDC targets for 2022–2025 and averages
+available monthly feature values within each target year:
+
+```bash
+uv run python scripts/preprocess_yearly_poc.py
+```
+
+This intentionally pairs a target year with that same year's complete monthly
+feature history. It therefore has look-ahead leakage for a prediction made
+before the end of the year. We accept this only for the POC because annual
+target information is limited; using the current-year mean better approximates
+the signal that will be available to the eventual monthly model. It must not be
+used as the evaluation design for the monthly-target pipeline.

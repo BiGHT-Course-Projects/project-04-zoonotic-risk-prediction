@@ -78,6 +78,10 @@ def preprocess_targets(source: Path, end_year: int, years: int) -> pl.DataFrame:
         )
 
     data = _read_targets_data(source)
+    requested_years = set(range(start_year, end_year + 1))
+    available_years = set(data.get_column("year").unique())
+    if missing_years := sorted(requested_years.difference(available_years)):
+        raise FileNotFoundError(f"Missing target data files for years: {missing_years}")
     data = data.filter(pl.col("year").is_between(start_year, end_year))
     data = _map_gaul_to_nuts3(data)
     data = _aggregate_by_nuts3_and_year(data)

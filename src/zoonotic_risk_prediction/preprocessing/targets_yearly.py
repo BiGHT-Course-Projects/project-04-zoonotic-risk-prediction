@@ -14,6 +14,7 @@ from zoonotic_risk_prediction.geo.nuts3 import _load_nuts3_ids
 TARGET_START_YEAR = 2022
 TARGET_END_YEAR = 2025
 
+
 def _read_targets_data(source: Path) -> pl.DataFrame:
     """Read and concatenate all data-YYYY.csv files in the source directory."""
     frames = []

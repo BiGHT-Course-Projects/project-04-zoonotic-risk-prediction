@@ -238,6 +238,7 @@ data/*
 # Generated outputs (keep the README)
 outputs/*
 !outputs/README.md
+!outputs/mock_output.csv
 
 # macOS
 .DS_Store

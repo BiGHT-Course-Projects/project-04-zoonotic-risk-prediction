@@ -26,6 +26,16 @@ uv run pytest
 
 The `pre-commit install --install-hooks` command needs to be run once for each clone. It installs the Git pre-commit hook, so the configured checks run automatically whenever you commit.
 
+## Risk Map UI Prototype
+
+Run the standalone map interface from the repository root:
+
+```bash
+.venv/bin/python -m http.server 4173 --bind 127.0.0.1 --directory frontend
+```
+
+Open <http://127.0.0.1:4173/>. The interface uses real NUTS 2021 borders and clearly labeled synthetic risk values. See [the frontend guide](frontend/README.md) for features, data sources, and implementation details.
+
 ## Run the Smoke Pipeline
 
 The current smoke pipeline checks that the project can load data, make a simple prediction, and save an output file. It uses the fictional dataset in `data/dummy_data.csv`.

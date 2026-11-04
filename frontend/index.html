@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#080e19" />
+    <meta
+      name="description"
+      content="Explore West Nile virus risk by European NUTS3 region. An interactive interface prototype with clearly labeled synthetic data."
+    />
+    <title>WNV Prediction</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="styles.css?v=clean-2" />
+    <script src="region-features.js?v=3" defer></script>
+    <script src="data.js?v=clean-1" defer></script>
+    <script src="app.js?v=clean-1" defer></script>
+  </head>
+  <body>
+    <main id="main" class="map-only">
+      <header class="map-topbar">
+        <div class="map-title">
+          <div class="partner-logos" aria-label="LiGHT and World Health Organization">
+            <span class="light-logo-frame"><img src="assets/light-logo.png" alt="LiGHT" /></span>
+            <img class="who-logo" src="assets/who-logo.png" alt="World Health Organization" />
+          </div>
+          <h1>West Nile Fever Risk Prediction Model</h1>
+        </div>
+        <div class="map-options">
+          <div class="mode-info">
+            <button class="mode-chip" id="mode-chip" type="button" aria-describedby="mode-description"><span class="mode-led"></span><span id="mode-label">DATA MODE</span></button>
+            <div class="mode-description" id="mode-description" role="tooltip"></div>
+          </div>
+          <label class="year-control"><span class="sr-only">Year to visualize</span><i data-icon="calendar"></i><select id="year-select" disabled aria-label="Year to visualize"><option>Loading…</option></select><i data-icon="chevron-down"></i></label>
+        </div>
+      </header>
+        <section class="raw-boundary-card" aria-label="European NUTS3 risk map">
+          <div class="raw-map-viewport">
+            <div class="map-loading" id="raw-map-loading">
+              <span class="loading-ring"></span>
+              <strong>Loading official boundaries</strong>
+
+            </div>
+            <svg
+              id="raw-boundary-map"
+              viewBox="-150 -790 610 390"
+              role="group"
+              aria-label="Interactive map of European NUTS3 regions"
+              tabindex="0"
+            ></svg>
+
+            <div class="map-controls">
+              <button
+                class="map-control"
+                id="raw-reset-view"
+                aria-label="Reset raw map to Europe view"
+                title="Reset view"
+              >
+                <i data-icon="crosshair"></i>
+              </button>
+              <div class="zoom-controls">
+                <button class="map-control" id="raw-zoom-in" aria-label="Zoom in on raw map">
+                  <i data-icon="plus"></i></button
+                ><button class="map-control" id="raw-zoom-out" aria-label="Zoom out on raw map">
+                  <i data-icon="minus"></i>
+                </button>
+              </div>
+            </div>
+            <div class="map-legend" id="map-legend" aria-label="Map legend"></div>
+            <div id="raw-map-tooltip" class="map-tooltip" hidden></div>
+          </div>
+            <aside class="region-panel" id="region-panel" aria-labelledby="region-panel-title">
+              <div class="region-panel-top"><span>REGION DETAILS</span><button id="focus-region" aria-label="Zoom to selected region" title="Zoom to selected region"><i data-icon="crosshair"></i></button></div>
+              <div id="region-panel-content" aria-live="polite"></div>
+            </aside>
+          <footer class="map-footer">
+            <span><span class="tiny-dot blue"></span><span id="raw-map-status">Waiting for source data…</span></span>
+            <span>Scroll to zoom · Drag to explore</span>
+          </footer>
+        </section>
+
+      <div class="attribution"><span id="data-caption">ECDC reported human cases</span><span>·</span>NUTS 2021 · © EuroGeographics</div>
+    </main>
+  </body>
+</html>

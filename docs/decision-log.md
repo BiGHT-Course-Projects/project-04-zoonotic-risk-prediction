@@ -135,3 +135,13 @@ We will thus put a great effort in making our predictions performant but also ac
 - **Options considered:** Remove these regions or assign nearby weather data.
 - **Rationale:** Preserve geographical coverage and avoid excluding regions solely because of the weather grid’s resolution.
 - **Impact / follow-up:** Use the nearest mapped point to a representative location inside each missing region, consistently across months. Treat these values as spatial approximations and assess their impact during modelling.
+
+---
+
+### 2026-11-03
+
+- **Decision:** Use publicly available annual ECDC regional human WNV case counts for 2022–2025 as targets for the POC.
+- **Context:** The more detailed surveillance data requested from ECDC are not yet available from them.
+- **Options considered:** Wait for the requested data or proceed with the available annual counts.
+- **Rationale:** Allow pipeline development and preliminary modelling to proceed with a limited dataset.
+- **Impact / follow-up:** This is a temporary, imperfect solution. Annual aggregation and limited historical coverage constrain analysis, and treating absent records as zero may introduce bias. Revisit the targets and these assumptions when the requested ECDC data become available.

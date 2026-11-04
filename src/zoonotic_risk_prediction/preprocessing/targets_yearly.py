@@ -4,31 +4,15 @@ Returns nuts_id | year | human_cases. Missing or nonnumeric counts become zero.
 GAUL codes use the notebook's manual mapping. Only valid 2021 NUTS3 IDs remain.
 """
 
-import json
-from functools import lru_cache
 from pathlib import Path
 
 import polars as pl
 
 from zoonotic_risk_prediction.constants import GAUL_TO_NUTS3_2021
-from zoonotic_risk_prediction.paths import NUTS3_PATH, TARGETS_HUMAN_YEARLY_DIR
+from zoonotic_risk_prediction.geo.nuts3 import _load_nuts3_ids
 
-
-@lru_cache(maxsize=1)
-def _load_nuts3_ids() -> tuple[str, ...]:
-    """Load and cache the unique 2021 NUTS3 identifiers."""
-    with NUTS3_PATH.open(encoding="utf-8") as source:
-        features = json.load(source)["features"]
-
-    return tuple(
-        sorted(
-            {
-                feature["properties"]["NUTS_ID"]
-                for feature in features
-                if feature["properties"]["LEVL_CODE"] == 3
-            }
-        )
-    )
+TARGET_START_YEAR = 2022
+TARGET_END_YEAR = 2025
 
 
 def _read_targets_data(source: Path) -> pl.DataFrame:
@@ -82,9 +66,19 @@ def _fill_missing_nuts3(data: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def preprocess_targets(source: Path = TARGETS_HUMAN_YEARLY_DIR) -> pl.DataFrame:
-    """Return annual totals for valid 2021 NUTS3 regions across all input files."""
+def preprocess_targets(source: Path, end_year: int, years: int) -> pl.DataFrame:
+    """Return annual NUTS3 targets for an inclusive period within 2022–2025."""
+    if years < 1:
+        raise ValueError("years must be at least 1")
+    start_year = end_year - years + 1
+    if start_year < TARGET_START_YEAR or end_year > TARGET_END_YEAR:
+        raise ValueError(
+            f"Requested target years {start_year}–{end_year} are outside the "
+            f"available range {TARGET_START_YEAR}–{TARGET_END_YEAR}"
+        )
+
     data = _read_targets_data(source)
+    data = data.filter(pl.col("year").is_between(start_year, end_year))
     data = _map_gaul_to_nuts3(data)
     data = _aggregate_by_nuts3_and_year(data)
     data = _keep_only_valid_nuts3(data)

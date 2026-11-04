@@ -33,7 +33,7 @@ def _write_occurrences(
 
 @pytest.fixture
 def fake_regions(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(animal, "_valid_nuts3_ids", lambda: {"CH001", "CH002"})
+    monkeypatch.setattr(animal, "_load_nuts3_ids", lambda: ("CH001", "CH002"))
     monkeypatch.setattr(
         animal, "_lookup_nuts3_id", lambda lon, lat: "CH001" if lon == 7 else None
     )
@@ -319,7 +319,7 @@ def test_preprocessing_coastal(
             _record(decimalLongitude=str(longitude), decimalLatitude=str(latitude)),
         ],
     )
-    monkeypatch.setattr(animal, "_valid_nuts3_ids", lambda: {"CH011", coastal_region})
+    monkeypatch.setattr(animal, "_load_nuts3_ids", lambda: ("CH011", coastal_region))
     lookup: Callable[[float, float], str | None] = lambda lon, lat: (
         get_nuts3_id_within_distance(lon, lat, radius)[0]
     )

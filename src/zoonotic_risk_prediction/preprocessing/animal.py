@@ -6,7 +6,6 @@ Species stay separate in named feature columns. A report observed in December
 report, not confirmed biological absence. Individual counts remain disabled.
 """
 
-import json
 import re
 from collections.abc import Iterator, Sequence
 from functools import lru_cache
@@ -15,7 +14,7 @@ from pathlib import Path
 import polars as pl
 from tqdm import tqdm
 
-from zoonotic_risk_prediction.paths import NUTS3_PATH
+from zoonotic_risk_prediction.geo.nuts3 import _load_nuts3_ids
 
 _REQUIRED_COLUMNS = {
     "species",
@@ -56,14 +55,6 @@ def _source_row_count(source: Path) -> int:
 def _source_batches(source: Path) -> Iterator[pl.DataFrame]:
     """Read 250,000 rows at a time without spatial callbacks in Polars workers."""
     yield from _scan_source(source).collect_batches(chunk_size=_BATCH_SIZE)
-
-
-def _valid_nuts3_ids() -> set[str]:
-    with NUTS3_PATH.open(encoding="utf-8") as reference:
-        return {
-            feature["properties"]["NUTS_ID"]
-            for feature in json.load(reference)["features"]
-        }
 
 
 def _lookup_nuts3_id(longitude: float, latitude: float) -> str | None:
@@ -150,7 +141,7 @@ def preprocess_animal(
     if not sources:
         raise ValueError("at least one GBIF source is required")
     tqdm.write("Loading NUTS 2021 boundaries…")
-    valid_ids = _valid_nuts3_ids()
+    valid_ids = _load_nuts3_ids()
     species_names: set[str] = set()
     aggregates: list[pl.DataFrame] = []
 
@@ -245,7 +236,7 @@ def preprocess_animal(
 
     tqdm.write(f"Building monthly features for {start_year}–{end_year}…")
     panel = (
-        pl.DataFrame({"nuts_id": sorted(valid_ids)}, schema={"nuts_id": pl.String})
+        pl.DataFrame({"nuts_id": valid_ids}, schema={"nuts_id": pl.String})
         .join(
             pl.DataFrame(
                 {"year": range(start_year, end_year + 1)}, schema={"year": pl.Int64}

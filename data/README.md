@@ -96,14 +96,14 @@ After generating the final Parquet locally, track it with DVC, commit the DVC
 pointer, and upload the actual data:
 
 ```bash
-uv run dvc add data/processed/features.parquet
-git add data/processed/features.parquet.dvc .gitignore
+uv run dvc add data/preprocessed/features.parquet
+git add data/preprocessed/features.parquet.dvc .gitignore
 git commit -m "DATA: track processed feature dataset"
 uv run dvc push
 ```
 
 The current `data/*` ignore rule needs a narrow exception for
-`data/processed/*.dvc`; keep the Parquet itself ignored.
+`data/preprocessed/*.dvc`; keep the Parquet itself ignored.
 
 ### Retrieve an exact dataset version
 

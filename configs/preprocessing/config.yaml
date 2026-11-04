@@ -21,4 +21,4 @@ sources:
     - data/raw/GBIF_datasets/culex_modestus.csv
   environment: data/raw/environment/era5_monthly_europe.nc
 
-output_dir: data/processed
+output_dir: data/preprocessed

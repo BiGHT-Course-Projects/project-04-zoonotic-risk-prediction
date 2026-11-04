@@ -91,7 +91,7 @@ def main(cfg: DictConfig) -> None:
         _project_path(cfg.output_dir),
         cfg.end_year,
         cfg.years,
-        target_preprocessor=preprocess_targets,
+        target_preprocessor=cast(Preprocessor, preprocess_targets),
         preprocessors=preprocessors,
         features=selected,
         logger=logger,

@@ -18,22 +18,22 @@ def _write_csv(path: Path, regions: list[str], counts: list[str | None]) -> None
 def test_read_targets_cleans_counts_and_uses_filename_year(tmp_path: Path) -> None:
     """Strip whitespace and replace missing or nonnumeric counts with zero."""
     _write_csv(
-        tmp_path / "data-2020.csv",
+        tmp_path / "data-2022.csv",
         [" AL031 ", "AL012", "RS110", "RS222"],
         [" 12 ", None, "unknown", "0"],
     )
-    _write_csv(tmp_path / "data-2021.csv", ["AL031"], ["3"])
+    _write_csv(tmp_path / "data-2023.csv", ["AL031"], ["3"])
     _write_csv(tmp_path / "ignored.csv", ["AL031"], ["999"])
 
     data = targets_yearly._read_targets_data(tmp_path)
 
     assert data.columns == ["nuts_id", "year", "target"]
     assert data.rows() == [
-        ("AL031", 2020, 12),
-        ("AL012", 2020, 0),
-        ("RS110", 2020, 0),
-        ("RS222", 2020, 0),
-        ("AL031", 2021, 3),
+        ("AL031", 2022, 12),
+        ("AL012", 2022, 0),
+        ("RS110", 2022, 0),
+        ("RS222", 2022, 0),
+        ("AL031", 2023, 3),
     ]
 
 
@@ -68,24 +68,47 @@ def test_preprocessing_maps_filters_and_fills_missing_regions(
 ) -> None:
     """Test the complete pipeline with temporary CSVs and synthetic valid IDs."""
     _write_csv(
-        tmp_path / "data-2020.csv",
+        tmp_path / "data-2022.csv",
         ["ALG1305", "ALG1320", "INVALID"],
         ["2", "3", "999"],
     )
-    _write_csv(tmp_path / "data-2021.csv", ["RSG125373"], ["4"])
+    _write_csv(tmp_path / "data-2023.csv", ["RSG125373"], ["4"])
     monkeypatch.setattr(
         targets_yearly, "_load_nuts3_ids", lambda: ("AL012", "AL031", "RS110")
     )
 
-    result = targets_yearly.preprocess_targets(source=tmp_path)
+    result = targets_yearly.preprocess_targets(tmp_path, end_year=2023, years=2)
 
     assert isinstance(result, pl.DataFrame)
     assert result.columns == ["nuts_id", "year", "target"]
     assert result.rows() == [
-        ("AL012", 2020, 0),
-        ("AL012", 2021, 0),
-        ("AL031", 2020, 5),
-        ("AL031", 2021, 0),
-        ("RS110", 2020, 0),
-        ("RS110", 2021, 4),
+        ("AL012", 2022, 0),
+        ("AL012", 2023, 0),
+        ("AL031", 2022, 5),
+        ("AL031", 2023, 0),
+        ("RS110", 2022, 0),
+        ("RS110", 2023, 4),
     ]
+
+
+def test_preprocessing_returns_only_the_requested_inclusive_years(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_csv(tmp_path / "data-2022.csv", ["AL031"], ["2"])
+    _write_csv(tmp_path / "data-2023.csv", ["AL031"], ["3"])
+    monkeypatch.setattr(targets_yearly, "_load_nuts3_ids", lambda: ("AL031",))
+
+    result = targets_yearly.preprocess_targets(tmp_path, end_year=2023, years=1)
+
+    assert result.rows() == [("AL031", 2023, 3)]
+
+
+@pytest.mark.parametrize(
+    ("end_year", "years"),
+    [(2021, 1), (2022, 2), (2025, 5), (2026, 1), (2024, 0)],
+)
+def test_preprocessing_rejects_periods_outside_available_years(
+    tmp_path: Path, end_year: int, years: int
+) -> None:
+    with pytest.raises(ValueError, match="available range|at least 1"):
+        targets_yearly.preprocess_targets(tmp_path, end_year, years)

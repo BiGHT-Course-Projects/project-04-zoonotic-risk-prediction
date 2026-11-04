@@ -14,7 +14,7 @@ from shapely.geometry import box
 
 from zoonotic_risk_prediction.constants import EUROPE_BOUNDS
 from zoonotic_risk_prediction.geo.nuts3 import get_nuts3_id_from_coordinates
-from zoonotic_risk_prediction.paths import ENVIRONMENT_ERA5_PATH, NUTS3_PATH
+from zoonotic_risk_prediction.paths import NUTS3_PATH
 
 VARIABLES = ["t2m", "d2m", "tp", "swvl1", "swvl2", "si10", "e", "ro", "tcc", "sp"]
 
@@ -113,9 +113,7 @@ def _fill_missing_nuts3(data: pl.DataFrame) -> pl.DataFrame:
     return pl.concat([data, extra.select(data.columns)])
 
 
-def preprocess_environemnt(
-    end_year: int, years: int, source: Path = ENVIRONMENT_ERA5_PATH
-) -> pl.DataFrame:
+def preprocess_environment(source: Path, end_year: int, years: int) -> pl.DataFrame:
     """Return monthly NUTS3 means, giving each retained grid point equal weight for the requested years, including end_year."""
     if years < 1:
         raise ValueError("years must be at least 1")

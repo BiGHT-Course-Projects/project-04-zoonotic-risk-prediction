@@ -15,7 +15,7 @@ from pathlib import Path
 import polars as pl
 from tqdm import tqdm
 
-from zoonotic_risk_prediction.paths import GBIF_ANIMAL_OBSERVATIONS_PATHS, NUTS3_PATH
+from zoonotic_risk_prediction.paths import NUTS3_PATH
 
 _REQUIRED_COLUMNS = {
     "species",
@@ -119,9 +119,9 @@ def _normalise_records(
 
 
 def preprocess_animal(
+    source: Path | str | Sequence[Path | str],
     end_year: int,
     years: int,
-    source: Path | str | Sequence[Path | str] = GBIF_ANIMAL_OBSERVATIONS_PATHS,
 ) -> pl.DataFrame:
     """Return a complete NUTS 2021 target-month table with separate species columns.
 
@@ -129,7 +129,6 @@ def preprocess_animal(
         end_year: Final target year, inclusive.
         years: Number of target years to return.
         source: One GBIF CSV/TSV path, or a sequence of paths to combine.
-            Defaults to the bird, Culex pipiens, and Culex modestus extracts.
 
     Features are named <species>_observed_present_lag1 and
     <species>_observation_record_count_lag1, with lowercase species names

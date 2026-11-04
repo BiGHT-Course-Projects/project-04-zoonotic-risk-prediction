@@ -7,40 +7,20 @@ codes unchanged. Annual values are averaged over Y-5 through Y-1 before being
 expanded to months. Returned frames are not joined to target rows.
 """
 
-import json
 from collections.abc import Collection
-from functools import lru_cache
 from pathlib import Path
 from typing import cast
 
 import polars as pl
 from numbers_parser import Document
 
-from zoonotic_risk_prediction.paths import NUTS_VERSIONS_DIR
+from zoonotic_risk_prediction.geo.nuts3 import _load_nuts3_ids
 
 AGE_FEATURES = {
     "Y_LT15": "population_less_15y",
     "Y15-64": "population_15_64y",
     "Y_GE65": "population_over_65y",
 }
-
-
-@lru_cache(maxsize=6)
-def _load_nuts3_ids(reference_dir: Path, edition: int) -> set[str]:
-    """Read the local GISCO level-3 reference for one edition."""
-    path = reference_dir / f"NUTS_RG_20M_{edition}_4326_LEVL_3.geojson"
-    with path.open(encoding="utf-8") as file:
-        features = json.load(file)["features"]
-    ids = {
-        properties["NUTS_ID"]
-        for feature in features
-        if (properties := feature.get("properties") or {})
-        and properties.get("LEVL_CODE") == 3
-        and properties.get("NUTS_ID")
-    }
-    if not ids:
-        raise ValueError(f"NUTS3 reference contains no level-3 IDs: {path}")
-    return ids
 
 
 def _nuts_edition_for_year(year: int) -> int:
@@ -204,16 +184,14 @@ def _prepare_dynamic_annual(
             if not values.is_empty():
                 raise
             continue
-        source_ids = _load_nuts3_ids(NUTS_VERSIONS_DIR, edition)
+        source_ids = _load_nuts3_ids(edition)
         annual = _annual_feature(data, year, value_column, source_ids)
         annual = annual.drop_nulls(value_column)
         if zero_is_missing:
             annual = annual.filter(pl.col(value_column) != 0)
         if annual.is_empty():
             continue
-        valid_2021_ids = (
-            _load_nuts3_ids(NUTS_VERSIONS_DIR, 2021) if edition < 2021 else set()
-        )
+        valid_2021_ids = _load_nuts3_ids(2021) if edition < 2021 else set()
         result = _convert_annual(
             annual,
             edition,

@@ -58,24 +58,35 @@ def test_load_nuts3_ids_reads_only_the_requested_edition(tmp_path: Path) -> None
     path.write_text(
         json.dumps(
             {
+                "type": "FeatureCollection",
                 "features": [
-                    {"properties": {"NUTS_ID": "FRI12", "LEVL_CODE": 3}},
-                    {"properties": {"NUTS_ID": "COUNTRY", "LEVL_CODE": 0}},
-                ]
+                    {
+                        "type": "Feature",
+                        "geometry": None,
+                        "properties": {"NUTS_ID": "FRI12", "LEVL_CODE": 3},
+                    },
+                    {
+                        "type": "Feature",
+                        "geometry": None,
+                        "properties": {"NUTS_ID": "COUNTRY", "LEVL_CODE": 0},
+                    },
+                ],
             }
         ),
         encoding="utf-8",
     )
-    assert demographics._load_nuts3_ids(tmp_path, 2016) == {"FRI12"}
+    assert demographics._load_nuts3_ids(2016, reference_dir=tmp_path) == ("FRI12",)
 
 
 def test_load_nuts3_ids_reports_missing_and_empty_reference(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="NUTS_RG_20M_2006"):
-        demographics._load_nuts3_ids(tmp_path, 2006)
+        demographics._load_nuts3_ids(2006, reference_dir=tmp_path)
     path = tmp_path / "NUTS_RG_20M_2006_4326_LEVL_3.geojson"
-    path.write_text(json.dumps({"features": []}), encoding="utf-8")
+    path.write_text(
+        json.dumps({"type": "FeatureCollection", "features": []}), encoding="utf-8"
+    )
     with pytest.raises(ValueError, match="no level-3 IDs"):
-        demographics._load_nuts3_ids(tmp_path, 2006)
+        demographics._load_nuts3_ids(2006, reference_dir=tmp_path)
 
 
 def _write_tsv(path: Path, dimensions: str, rows: list[tuple[str, list[str]]]) -> None:
@@ -121,7 +132,7 @@ def test_dynamic_feature_filters_by_year_before_conversion_and_averaging(
     references[2021] = {"TGT01"}
     references[2024] = {"NEW01"}
     monkeypatch.setattr(
-        demographics, "_load_nuts3_ids", lambda path, edition: references[edition]
+        demographics, "_load_nuts3_ids", lambda edition: references[edition]
     )
     _mock_matrix(monkeypatch, ["OLD01"])
     calls: list[float] = []
@@ -262,7 +273,7 @@ def test_2024_source_values_are_used_without_conversion(
     references = {edition: set() for edition in (2006, 2010, 2013, 2016, 2021, 2024)}
     references[2024] = {"NEW01"}
     monkeypatch.setattr(
-        demographics, "_load_nuts3_ids", lambda path, edition: references[edition]
+        demographics, "_load_nuts3_ids", lambda edition: references[edition]
     )
     source = tmp_path / "density.tsv"
     source.write_text(
@@ -297,7 +308,7 @@ def test_population_zeros_are_excluded_before_average(
         edition: {"FRI12"} for edition in (2006, 2010, 2013, 2016, 2021, 2024)
     }
     monkeypatch.setattr(
-        demographics, "_load_nuts3_ids", lambda path, edition: references[edition]
+        demographics, "_load_nuts3_ids", lambda edition: references[edition]
     )
     _mock_matrix(monkeypatch, [])
     source = tmp_path / "population.tsv"

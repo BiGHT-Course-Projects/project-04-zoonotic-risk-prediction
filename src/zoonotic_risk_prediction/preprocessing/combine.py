@@ -10,7 +10,7 @@ import polars as pl
 
 KEY_COLUMNS = ("nuts_id", "year", "month")
 YEARLY_KEY_COLUMNS = ("nuts_id", "year")
-Preprocessor = Callable[[object, int, int], pl.DataFrame]
+Preprocessor = Callable[[Path, int, int], pl.DataFrame]
 
 
 def select_features(
@@ -155,8 +155,8 @@ def _remove_rows_without_features(
 
 
 def combine_features(
-    target_source: object,
-    sources: Mapping[str, object],
+    target_source: Path,
+    sources: Mapping[str, Path],
     end_year: int,
     years: int,
     *,
@@ -215,8 +215,8 @@ def combine_features(
 
 
 def combine_yearly_poc_features(
-    target_source: object,
-    sources: Mapping[str, object],
+    target_source: Path,
+    sources: Mapping[str, Path],
     end_year: int,
     years: int,
     *,
@@ -297,8 +297,8 @@ def write_parquet(frame: pl.DataFrame, path: Path) -> None:
 
 
 def combine_to_parquet(
-    target_source: object,
-    sources: Mapping[str, object],
+    target_source: Path,
+    sources: Mapping[str, Path],
     output_dir: Path,
     end_year: int,
     years: int,
@@ -331,8 +331,8 @@ def combine_to_parquet(
 
 
 def combine_yearly_poc_to_parquet(
-    target_source: object,
-    sources: Mapping[str, object],
+    target_source: Path,
+    sources: Mapping[str, Path],
     output_dir: Path,
     end_year: int,
     years: int,

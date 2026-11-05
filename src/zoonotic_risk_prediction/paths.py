@@ -23,13 +23,10 @@ DEMOGRAPHICS_NUTS3_REFERENCE_PATH = (
 
 # Stable raw inputs used by the animal-occurrence preprocessing workflow.
 GBIF_RAW_DIR = DATA_DIR / "raw" / "GBIF_datasets"
-GBIF_BIRD_OBSERVATIONS_PATH = GBIF_RAW_DIR / "birds_reduced_with_provenance.tsv"
-GBIF_CULEX_PIPIENS_OBSERVATIONS_PATH = GBIF_RAW_DIR / "culex_pipiens.csv"
-GBIF_CULEX_MODESTUS_OBSERVATIONS_PATH = GBIF_RAW_DIR / "culex_modestus.csv"
-GBIF_ANIMAL_OBSERVATIONS_PATHS = (
-    GBIF_BIRD_OBSERVATIONS_PATH,
-    GBIF_CULEX_PIPIENS_OBSERVATIONS_PATH,
-    GBIF_CULEX_MODESTUS_OBSERVATIONS_PATH,
+GBIF_ANIMAL_FILENAMES = (
+    "birds_reduced_with_provenance.tsv",
+    "culex_pipiens.csv",
+    "culex_modestus.csv",
 )
 # Environemnt data
 ENVIRONMENT_RAW_DIR = DATA_DIR / "raw" / "environment"

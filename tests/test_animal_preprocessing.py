@@ -6,7 +6,7 @@ from threading import get_ident
 import polars as pl
 import pytest
 
-from zoonotic_risk_prediction.paths import GBIF_ANIMAL_OBSERVATIONS_PATHS
+from zoonotic_risk_prediction.paths import GBIF_ANIMAL_FILENAMES, GBIF_RAW_DIR
 from zoonotic_risk_prediction.preprocessing import animal
 
 # Run from the repository root:
@@ -28,7 +28,17 @@ def _record(**changes: object) -> dict[str, object]:
 def _write_occurrences(
     path: Path, rows: list[dict[str, object]], separator: str = "\t"
 ) -> None:
-    pl.DataFrame(rows).write_csv(path, separator=separator)
+    columns = set(_record()).union(*(row.keys() for row in rows))
+    schema = {column: pl.String for column in columns}
+    pl.DataFrame(rows, schema=schema).write_csv(path, separator=separator)
+
+
+def _animal_directory(tmp_path: Path) -> Path:
+    directory = tmp_path / "GBIF_datasets"
+    directory.mkdir()
+    for filename in GBIF_ANIMAL_FILENAMES:
+        _write_occurrences(directory / filename, [], separator="\t")
+    return directory
 
 
 @pytest.fixture
@@ -52,7 +62,7 @@ def test_default_source_processes_all_three_animal_files(
 ) -> None:
     species_by_path = dict(
         zip(
-            GBIF_ANIMAL_OBSERVATIONS_PATHS,
+            (GBIF_RAW_DIR / filename for filename in GBIF_ANIMAL_FILENAMES),
             ("Pica pica", "Culex pipiens", "Culex modestus"),
             strict=True,
         )
@@ -65,11 +75,9 @@ def test_default_source_processes_all_three_animal_files(
 
     monkeypatch.setattr(animal, "_source_batches", batches)
     monkeypatch.setattr(animal, "_source_row_count", lambda path: 1)
-    result = animal.preprocess_animal(
-        GBIF_ANIMAL_OBSERVATIONS_PATHS, end_year=2024, years=1
-    )
+    result = animal.preprocess_animal(GBIF_RAW_DIR, end_year=2024, years=1)
 
-    assert read_paths == list(GBIF_ANIMAL_OBSERVATIONS_PATHS)
+    assert read_paths == [GBIF_RAW_DIR / filename for filename in GBIF_ANIMAL_FILENAMES]
     for prefix in ("pica_pica", "culex_pipiens", "culex_modestus"):
         assert result[f"{prefix}_observation_record_count_lag1"].sum() == 1
 
@@ -77,8 +85,9 @@ def test_default_source_processes_all_three_animal_files(
 def test_species_have_separate_columns_and_complete_region_months(
     tmp_path: Path, fake_regions: None
 ) -> None:
-    birds = tmp_path / "birds.tsv"
-    mosquitoes = tmp_path / "mosquitoes.csv"
+    directory = _animal_directory(tmp_path)
+    birds = directory / "birds_reduced_with_provenance.tsv"
+    mosquitoes = directory / "culex_pipiens.csv"
     _write_occurrences(
         birds,
         [
@@ -96,7 +105,7 @@ def test_species_have_separate_columns_and_complete_region_months(
         ],
     )
 
-    result = animal.preprocess_animal([birds, mosquitoes], 2024, 1)
+    result = animal.preprocess_animal(directory, 2024, 1)
 
     assert result.height == 2 * 12
     assert "species" not in result.columns
@@ -139,7 +148,8 @@ def test_species_have_separate_columns_and_complete_region_months(
 def test_one_month_lag_includes_previous_december_and_excludes_future_reports(
     tmp_path: Path, fake_regions: None
 ) -> None:
-    source = tmp_path / "birds.csv"
+    directory = _animal_directory(tmp_path)
+    source = directory / "birds_reduced_with_provenance.tsv"
     _write_occurrences(
         source,
         [
@@ -153,7 +163,7 @@ def test_one_month_lag_includes_previous_december_and_excludes_future_reports(
         ],
         separator=",",
     )
-    result = animal.preprocess_animal(source, end_year=2024, years=1)
+    result = animal.preprocess_animal(directory, end_year=2024, years=1)
     region = result.filter(pl.col("nuts_id") == "CH001")
     count = "pica_pica_observation_record_count_lag1"
     assert region.filter(pl.col("month") == 1)[count].item() == 1
@@ -166,7 +176,8 @@ def test_one_month_lag_includes_previous_december_and_excludes_future_reports(
 def test_missing_invalid_and_fractional_fields_are_removed(
     tmp_path: Path, fake_regions: None
 ) -> None:
-    source = tmp_path / "birds.tsv"
+    directory = _animal_directory(tmp_path)
+    source = directory / "birds_reduced_with_provenance.tsv"
     _write_occurrences(
         source,
         [
@@ -190,14 +201,15 @@ def test_missing_invalid_and_fractional_fields_are_removed(
             _record(species=" "),
         ],
     )
-    result = animal.preprocess_animal(source, 2024, 1)
+    result = animal.preprocess_animal(directory, 2024, 1)
     assert result["pica_pica_observation_record_count_lag1"].sum() == 1
 
 
 def test_regional_establishment_records_are_not_counted_as_occurrences(
     tmp_path: Path, fake_regions: None
 ) -> None:
-    source = tmp_path / "mosquitoes.tsv"
+    directory = _animal_directory(tmp_path)
+    source = directory / "culex_pipiens.csv"
     _write_occurrences(
         source,
         [
@@ -207,7 +219,7 @@ def test_regional_establishment_records_are_not_counted_as_occurrences(
             _record(datasetKey=None),
         ],
     )
-    result = animal.preprocess_animal(source, 2024, 1)
+    result = animal.preprocess_animal(directory, 2024, 1)
     assert result["pica_pica_observation_record_count_lag1"].sum() == 2
 
 
@@ -216,8 +228,6 @@ def test_batches_preserve_counts_and_lookup_stays_on_the_calling_thread(
 ) -> None:
     batch = pl.DataFrame([_record(), _record()])
     monkeypatch.setattr(animal, "_BATCH_SIZE", 2)
-    monkeypatch.setattr(animal, "_source_row_count", lambda path: 4)
-    monkeypatch.setattr(animal, "_source_batches", lambda path: iter([batch, batch]))
     calls: list[tuple[float, float, int]] = []
 
     def lookup(lon: float, lat: float) -> str:
@@ -225,7 +235,17 @@ def test_batches_preserve_counts_and_lookup_stays_on_the_calling_thread(
         return "CH001"
 
     monkeypatch.setattr(animal, "_lookup_nuts3_id", lookup)
-    result = animal.preprocess_animal(tmp_path / "batched.tsv", 2024, 1)
+    directory = _animal_directory(tmp_path)
+    birds = directory / GBIF_ANIMAL_FILENAMES[0]
+    monkeypatch.setattr(
+        animal, "_source_row_count", lambda path: 4 if path == birds else 0
+    )
+    monkeypatch.setattr(
+        animal,
+        "_source_batches",
+        lambda path: iter([batch, batch]) if path == birds else iter(()),
+    )
+    result = animal.preprocess_animal(directory, 2024, 1)
     assert result["pica_pica_observation_record_count_lag1"].sum() == 4
     assert calls == [(7.0, 46.0, get_ident())]
 
@@ -236,12 +256,13 @@ def test_batch_progress_counts_csv_records_and_reports_remaining(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    source = tmp_path / "birds.tsv"
+    directory = _animal_directory(tmp_path)
+    source = directory / "birds_reduced_with_provenance.tsv"
     # A quoted multiline field must still count as one record, not two lines.
     _write_occurrences(source, [_record(locality="line one\nline two")] * 5)
     monkeypatch.setattr(animal, "_BATCH_SIZE", 2)
 
-    result = animal.preprocess_animal(source, 2024, 1)
+    result = animal.preprocess_animal(directory, 2024, 1)
 
     output = capsys.readouterr().out
     assert "5 rows, 3 batches (up to 2 rows each)" in output
@@ -254,9 +275,10 @@ def test_batch_progress_counts_csv_records_and_reports_remaining(
 def test_no_reports_in_target_window_keeps_species_features_at_zero(
     tmp_path: Path, fake_regions: None
 ) -> None:
-    source = tmp_path / "birds.tsv"
+    directory = _animal_directory(tmp_path)
+    source = directory / "birds_reduced_with_provenance.tsv"
     _write_occurrences(source, [_record(year="2030")])
-    result = animal.preprocess_animal(str(source), 2024, 2)
+    result = animal.preprocess_animal(directory, 2024, 2)
     assert result.height == 2 * 12 * 2
     assert result["pica_pica_observation_record_count_lag1"].sum() == 0
     assert result["year"].unique().sort().to_list() == [2023, 2024]
@@ -265,10 +287,11 @@ def test_no_reports_in_target_window_keeps_species_features_at_zero(
 def test_missing_required_columns_raise_a_clear_error(
     tmp_path: Path, fake_regions: None
 ) -> None:
-    source = tmp_path / "incomplete.tsv"
+    directory = _animal_directory(tmp_path)
+    source = directory / "birds_reduced_with_provenance.tsv"
     pl.DataFrame({"species": ["Pica pica"]}).write_csv(source, separator="\t")
     with pytest.raises(ValueError, match="missing columns"):
-        animal.preprocess_animal(source, 2024, 1)
+        animal.preprocess_animal(directory, 2024, 1)
 
 
 @pytest.mark.parametrize(
@@ -277,12 +300,21 @@ def test_missing_required_columns_raise_a_clear_error(
 )
 def test_invalid_time_window(tmp_path: Path, end_year: int, years: int) -> None:
     with pytest.raises(ValueError):
-        animal.preprocess_animal(tmp_path / "unused.tsv", end_year, years)
+        animal.preprocess_animal(_animal_directory(tmp_path), end_year, years)
 
 
-def test_empty_source_list_is_rejected() -> None:
-    with pytest.raises(ValueError, match="at least one"):
-        animal.preprocess_animal([], 2024, 1)
+def test_missing_required_source_file_is_rejected(tmp_path: Path) -> None:
+    directory = _animal_directory(tmp_path)
+    (directory / GBIF_ANIMAL_FILENAMES[0]).unlink()
+    with pytest.raises(FileNotFoundError, match="Missing required GBIF source files"):
+        animal.preprocess_animal(directory, 2024, 1)
+
+
+def test_file_source_is_rejected(tmp_path: Path) -> None:
+    source = tmp_path / "not-a-directory.tsv"
+    source.touch()
+    with pytest.raises(ValueError, match="GBIF source must be a directory"):
+        animal.preprocess_animal(source, 2024, 1)
 
 
 @pytest.mark.parametrize(
@@ -310,7 +342,8 @@ def test_preprocessing_coastal(
     )
 
     assert get_nuts3_id_from_coordinates(longitude, latitude) is None
-    source = tmp_path / "coastal.csv"
+    directory = _animal_directory(tmp_path)
+    source = directory / "birds_reduced_with_provenance.tsv"
     _write_occurrences(
         source,
         [
@@ -324,7 +357,7 @@ def test_preprocessing_coastal(
         get_nuts3_id_within_distance(lon, lat, radius)[0]
     )
     monkeypatch.setattr(animal, "_lookup_nuts3_id", lookup)
-    result = animal.preprocess_animal(source, 2024, 1)
+    result = animal.preprocess_animal(directory, 2024, 1)
     count = "pica_pica_observation_record_count_lag1"
     present = "pica_pica_observed_present_lag1"
     assert result.height == 24

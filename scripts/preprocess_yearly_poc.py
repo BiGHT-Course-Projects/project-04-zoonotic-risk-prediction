@@ -4,7 +4,6 @@ import logging
 import sys
 from collections.abc import Collection, Mapping
 from pathlib import Path
-from typing import cast
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ROOT = PROJECT_ROOT / "src"
@@ -38,38 +37,35 @@ def _project_path(value: str) -> Path:
 
 def _source_paths(
     sources: DictConfig, required_names: Collection[str]
-) -> dict[str, object]:
+) -> dict[str, Path]:
     """Resolve and validate only the sources required for this POC run."""
     configured = OmegaConf.to_container(sources, resolve=True)
     if not isinstance(configured, dict):
         raise TypeError("sources must be a mapping")
-    paths: dict[str, object] = {}
+    paths: dict[str, Path] = {}
     for name in required_names:
         if name not in configured or configured[name] is None:
             raise ValueError(f"Missing source path for {name}")
         value = configured[name]
-        raw_paths = value if isinstance(value, list) else [value]
-        resolved = [_project_path(str(path)) for path in raw_paths]
-        missing = [path for path in resolved if not path.exists()]
-        if missing:
-            raise FileNotFoundError(f"Missing source files for {name}: {missing}")
-        paths[name] = resolved if isinstance(value, list) else resolved[0]
+        if isinstance(value, list):
+            raise TypeError(f"Source path for {name} must be a single path")
+        path = _project_path(str(value))
+        if not path.exists():
+            raise FileNotFoundError(f"Missing source file for {name}: {path}")
+        paths[name] = path
     return paths
 
 
 def _preprocessors() -> Mapping[str, Preprocessor]:
     """Return the monthly feature registry used by the yearly POC."""
-    return cast(
-        Mapping[str, Preprocessor],
-        {
-            "density": preprocess_density,
-            "gdp": preprocess_gdp,
-            "population": preprocess_population,
-            "urban_rural": preprocess_urban_rural,
-            "animal": preprocess_animal,
-            "environment": preprocess_environment,
-        },
-    )
+    return {
+        "density": preprocess_density,
+        "gdp": preprocess_gdp,
+        "population": preprocess_population,
+        "urban_rural": preprocess_urban_rural,
+        "animal": preprocess_animal,
+        "environment": preprocess_environment,
+    }
 
 
 @hydra.main(
@@ -91,7 +87,7 @@ def main(cfg: DictConfig) -> None:
         _project_path(cfg.output_dir),
         cfg.end_year,
         cfg.years,
-        target_preprocessor=cast(Preprocessor, preprocess_targets),
+        target_preprocessor=preprocess_targets,
         preprocessors=preprocessors,
         features=selected,
         logger=logger,

@@ -14,7 +14,7 @@ from zoonotic_risk_prediction.preprocessing.combine import (
 )
 
 
-def _targets(_: object, end_year: int, years: int) -> pl.DataFrame:
+def _targets(_: Path, end_year: int, years: int) -> pl.DataFrame:
     assert (end_year, years) == (2024, 1)
     return pl.DataFrame(
         {
@@ -26,7 +26,7 @@ def _targets(_: object, end_year: int, years: int) -> pl.DataFrame:
     )
 
 
-def _density(_: object, __: int, ___: int) -> pl.DataFrame:
+def _density(_: Path, __: int, ___: int) -> pl.DataFrame:
     return pl.DataFrame(
         {
             "nuts_id": ["AA001", "AA003"],
@@ -37,7 +37,7 @@ def _density(_: object, __: int, ___: int) -> pl.DataFrame:
     )
 
 
-def _gdp(_: object, __: int, ___: int) -> pl.DataFrame:
+def _gdp(_: Path, __: int, ___: int) -> pl.DataFrame:
     return pl.DataFrame(
         {
             "nuts_id": ["AA001"],
@@ -54,8 +54,8 @@ def test_combine_left_joins_features_and_removes_uncovered_targets(
     caplog.set_level(logging.INFO)
 
     result = combine_features(
-        "targets",
-        {"density": "density", "gdp": "gdp"},
+        Path("targets"),
+        {"density": Path("density"), "gdp": Path("gdp")},
         2024,
         1,
         target_preprocessor=_targets,
@@ -87,8 +87,8 @@ def test_combine_left_joins_features_and_removes_uncovered_targets(
 
 def test_combine_supports_inclusion_and_exclusion() -> None:
     result = combine_features(
-        "targets",
-        {"density": "density", "gdp": "gdp"},
+        Path("targets"),
+        {"density": Path("density"), "gdp": Path("gdp")},
         2024,
         1,
         target_preprocessor=_targets,
@@ -101,7 +101,7 @@ def test_combine_supports_inclusion_and_exclusion() -> None:
 
 
 def test_combine_rejects_duplicate_feature_keys() -> None:
-    def duplicates(_: object, __: int, ___: int) -> pl.DataFrame:
+    def duplicates(_: Path, __: int, ___: int) -> pl.DataFrame:
         return pl.DataFrame(
             {
                 "nuts_id": ["AA001", "AA001"],
@@ -113,8 +113,8 @@ def test_combine_rejects_duplicate_feature_keys() -> None:
 
     with pytest.raises(ValueError, match="duplicate NUTS3-month rows"):
         combine_features(
-            "targets",
-            {"duplicates": "source"},
+            Path("targets"),
+            {"duplicates": Path("source")},
             2024,
             1,
             target_preprocessor=_targets,
@@ -139,12 +139,12 @@ def test_selection_and_output_name() -> None:
 
 
 def test_combine_treats_nan_features_as_missing() -> None:
-    def targets(_: object, __: int, ___: int) -> pl.DataFrame:
+    def targets(_: Path, __: int, ___: int) -> pl.DataFrame:
         return pl.DataFrame(
             {"nuts_id": ["AA001"], "year": [2024], "month": [1], "target": [0]}
         )
 
-    def nan_feature(_: object, __: int, ___: int) -> pl.DataFrame:
+    def nan_feature(_: Path, __: int, ___: int) -> pl.DataFrame:
         return pl.DataFrame(
             {
                 "nuts_id": ["AA001"],
@@ -155,8 +155,8 @@ def test_combine_treats_nan_features_as_missing() -> None:
         )
 
     result = combine_features(
-        "targets",
-        {"feature": "source"},
+        Path("targets"),
+        {"feature": Path("source")},
         2024,
         1,
         target_preprocessor=targets,
@@ -182,13 +182,13 @@ def test_combine_to_parquet_fails_before_running_preprocessors(tmp_path: Path) -
     destination = tmp_path / "features_2024-2024_all.parquet"
     destination.touch()
 
-    def should_not_run(_: object, __: int, ___: int) -> pl.DataFrame:
+    def should_not_run(_: Path, __: int, ___: int) -> pl.DataFrame:
         raise AssertionError("preprocessor should not run when output exists")
 
     with pytest.raises(FileExistsError, match="remove the previous file"):
         combine_to_parquet(
-            "targets",
-            {"density": "density"},
+            Path("targets"),
+            {"density": Path("density")},
             tmp_path,
             2024,
             1,

@@ -10,7 +10,7 @@ from zoonotic_risk_prediction.preprocessing.combine import (
 )
 
 
-def _targets(_: object, __: int, ___: int) -> pl.DataFrame:
+def _targets(_: Path, __: int, ___: int) -> pl.DataFrame:
     return pl.DataFrame(
         {
             "nuts_id": ["AA001", "AA002", "AA003"],
@@ -20,7 +20,7 @@ def _targets(_: object, __: int, ___: int) -> pl.DataFrame:
     )
 
 
-def _monthly_feature(_: object, __: int, ___: int) -> pl.DataFrame:
+def _monthly_feature(_: Path, __: int, ___: int) -> pl.DataFrame:
     return pl.DataFrame(
         {
             "nuts_id": ["AA001", "AA001", "AA002", "AA002"],
@@ -37,8 +37,8 @@ def test_yearly_poc_averages_available_months_and_removes_uncovered_targets(
     caplog.set_level(logging.INFO)
 
     result = combine_yearly_poc_features(
-        "targets",
-        {"feature": "source"},
+        Path("targets"),
+        {"feature": Path("source")},
         2024,
         1,
         target_preprocessor=_targets,

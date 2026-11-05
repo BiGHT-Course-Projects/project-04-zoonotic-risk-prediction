@@ -13,10 +13,7 @@ sources:
   gdp: data/raw/regional_demographic/estat_nama_10r_3gdp.tsv.gz
   population: data/raw/regional_demographic/estat_demo_r_population.tsv.gz
   urban_rural: data/raw/regional_demographic/NUTS2021.numbers
-  animal:
-    - data/raw/GBIF_datasets/birds_reduced_with_provenance.tsv
-    - data/raw/GBIF_datasets/culex_pipiens.csv
-    - data/raw/GBIF_datasets/culex_modestus.csv
+  animal: data/raw/GBIF_datasets
   environment: data/raw/environment/era5_monthly_europe.nc
 
 output_dir: data/preprocessed

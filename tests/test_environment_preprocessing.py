@@ -167,7 +167,7 @@ def test_preprocessing_cleans_maps_fills_missing_regions_and_averages(
         lambda longitude, latitude: "REGION_A" if longitude > 6 else None,
     )
 
-    result = environment.preprocess_environemnt(end_year=2020, years=1, source=source)
+    result = environment.preprocess_environment(source, end_year=2020, years=1)
 
     assert isinstance(result, pl.DataFrame)
     assert result.columns == ["nuts_id", "year", "month", *environment.VARIABLES]

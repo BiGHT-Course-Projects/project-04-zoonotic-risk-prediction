@@ -7,7 +7,7 @@ report, not confirmed biological absence. Individual counts remain disabled.
 """
 
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from functools import lru_cache
 from pathlib import Path
 
@@ -15,7 +15,7 @@ import polars as pl
 from tqdm import tqdm
 
 from zoonotic_risk_prediction.geo.nuts3 import _load_nuts3_ids
-from zoonotic_risk_prediction.paths import GBIF_ANIMAL_OBSERVATIONS_PATHS
+from zoonotic_risk_prediction.paths import GBIF_ANIMAL_FILENAMES
 
 _REQUIRED_COLUMNS = {
     "species",
@@ -56,6 +56,16 @@ def _source_row_count(source: Path) -> int:
 def _source_batches(source: Path) -> Iterator[pl.DataFrame]:
     """Read 250,000 rows at a time without spatial callbacks in Polars workers."""
     yield from _scan_source(source).collect_batches(chunk_size=_BATCH_SIZE)
+
+
+def _animal_sources(source: Path) -> list[Path]:
+    """Return the required GBIF extracts from the configured dataset directory."""
+    if not source.is_dir():
+        raise ValueError(f"GBIF source must be a directory: {source}")
+    paths = [source / filename for filename in GBIF_ANIMAL_FILENAMES]
+    if missing := [path for path in paths if not path.is_file()]:
+        raise FileNotFoundError(f"Missing required GBIF source files: {missing}")
+    return paths
 
 
 def _lookup_nuts3_id(longitude: float, latitude: float) -> str | None:
@@ -111,17 +121,16 @@ def _normalise_records(
 
 
 def preprocess_animal(
+    source: Path,
     end_year: int,
     years: int,
-    source: Path | str | Sequence[Path | str] = GBIF_ANIMAL_OBSERVATIONS_PATHS,
 ) -> pl.DataFrame:
     """Return a complete NUTS 2021 target-month table with separate species columns.
 
     Args:
         end_year: Final target year, inclusive.
         years: Number of target years to return.
-        source: One GBIF CSV/TSV path, or a sequence of paths to combine.
-            Defaults to the bird, Culex pipiens, and Culex modestus extracts.
+        source: Directory containing the required GBIF CSV/TSV extracts.
 
     Features are named <species>_observed_present_lag1 and
     <species>_observation_record_count_lag1, with lowercase species names
@@ -137,11 +146,7 @@ def preprocess_animal(
     start_year = end_year - years + 1
     if not 1 <= start_year <= end_year <= 9999:
         raise ValueError("requested years must be between 1 and 9999")
-    sources = (
-        [Path(source)] if isinstance(source, (str, Path)) else [Path(p) for p in source]
-    )
-    if not sources:
-        raise ValueError("at least one GBIF source is required")
+    sources = _animal_sources(source)
     tqdm.write("Loading NUTS 2021 boundaries…")
     valid_ids = _load_nuts3_ids()
     species_names: set[str] = set()

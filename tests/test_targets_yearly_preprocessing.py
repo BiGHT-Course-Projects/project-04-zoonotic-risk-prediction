@@ -103,6 +103,15 @@ def test_preprocessing_returns_only_the_requested_inclusive_years(
     assert result.rows() == [("AL031", 2023, 3)]
 
 
+def test_preprocessing_requires_each_requested_annual_file(tmp_path: Path) -> None:
+    _write_csv(tmp_path / "data-2022.csv", ["AL031"], ["2"])
+
+    with pytest.raises(
+        FileNotFoundError, match=r"Missing target data files for years: \[2023\]"
+    ):
+        targets_yearly.preprocess_targets(tmp_path, end_year=2023, years=2)
+
+
 @pytest.mark.parametrize(
     ("end_year", "years"),
     [(2021, 1), (2022, 2), (2025, 5), (2026, 1), (2024, 0)],

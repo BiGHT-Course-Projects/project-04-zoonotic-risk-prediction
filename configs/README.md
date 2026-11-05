@@ -8,25 +8,29 @@ making runs reproducible while allowing command-line overrides.
 
 ```text
 configs/
-├── config.yaml
-├── data/
-│   └── default.yaml
-├── model/
-│   └── default.yaml
-├── training/
-│   └── default.yaml
-└── experiment/
-    └── README.md
+├── modeling/
+│   ├── config.yaml
+│   ├── data/
+│   │   └── default.yaml
+│   ├── model/
+│   │   └── default.yaml
+│   ├── training/
+│   │   └── default.yaml
+│   └── experiment/
+│       └── README.md
+└── preprocessing/
+    ├── config.yaml
+    └── yearly_poc.yaml
 ```
 
-- `config.yaml` is the composition root. Its `defaults` list selects one
+- `modeling/config.yaml` is the modeling composition root. Its `defaults` list selects one
   configuration from each group.
-- `data/` contains dataset locations, schema choices, and preprocessing
+- `modeling/data/` contains dataset locations, schema choices, and preprocessing
   options.
-- `model/` contains model types and their hyperparameters.
-- `training/` contains training procedure settings, such as a random seed,
+- `modeling/model/` contains model types and their hyperparameters.
+- `modeling/training/` contains training procedure settings, such as a random seed,
   split ratio, and number of epochs.
-- `experiment/` contains named, reproducible combinations of overrides. For
+- `modeling/experiment/` contains named, reproducible combinations of overrides. For
   example, `experiment/baseline.yaml` can select a model and override its
   training settings.
 
@@ -40,7 +44,7 @@ Keep each YAML file focused on one concern. The root configuration defines
 project-wide values and composes the groups; group files define values within
 their corresponding top-level key.
 
-Use the `defaults` list in `config.yaml` to choose the standard variants:
+Use the `defaults` list in `modeling/config.yaml` to choose the standard variants:
 
 ```yaml
 defaults:
@@ -60,54 +64,27 @@ them, for example `checkpoint_dir: ${output_dir}/checkpoints`. Do not commit
 credentials, API keys, or machine-specific paths. Supply those from ignored
 environment files or at runtime instead.
 
-## Python Entry Point
+## Preprocessing
 
-Decorate an executable module with `@hydra.main`. If the module is placed at
-`src/zoonotic_risk_prediction/train.py`, its configuration path is relative to
-that file:
+### Yearly POC
 
-```python
-import hydra
-from omegaconf import DictConfig
-
-
-@hydra.main(version_base=None, config_path="../../configs", config_name="config")
-def main(cfg: DictConfig) -> None:
-    print(cfg)
-
-
-if __name__ == "__main__":
-    main()
-```
-
-## Running And Overriding
-
-After creating the entry point, run the defaults with:
+The open-source-target POC uses annual ECDC targets for 2022–2025 and averages
+available monthly feature values within each target year:
 
 ```bash
-uv run python -m zoonotic_risk_prediction.train
+uv run python scripts/preprocess_yearly_poc.py
 ```
 
-Override a scalar value for one run:
+This intentionally pairs a target year with that same year's complete monthly
+feature history. It therefore has look-ahead leakage for a prediction made
+before the end of the year. We accept this only for the POC because annual
+target information is limited; using the current-year mean better approximates
+the signal that will be available to the eventual monthly model. It must not be
+used as the evaluation design for the monthly-target pipeline.
 
-```bash
-uv run python -m zoonotic_risk_prediction.train training.max_epochs=100
-```
+Relative source and output paths are resolved from the project root, regardless
+of the directory from which the command is run. Absolute paths are unchanged.
 
-Select a configuration-group variant:
-
-```bash
-uv run python -m zoonotic_risk_prediction.train model=random_forest
-```
-
-Select a named experiment once one exists:
-
-```bash
-uv run python -m zoonotic_risk_prediction.train experiment=baseline
-```
-
-Hydra creates a run directory under `outputs/` by default. This repository
-ignores generated output contents, so run artifacts do not enter version
-control. A `hydra/` config group is intentionally not included yet: add one
-only when custom run directories, launchers, sweepers, or other Hydra-specific
-settings are needed.
+The monthly target workflow is pending the provider data. Its combination logic
+and synthetic tests remain in the codebase, but it is not a runnable workflow
+for this milestone.

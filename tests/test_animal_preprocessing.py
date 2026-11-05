@@ -6,7 +6,7 @@ from threading import get_ident
 import polars as pl
 import pytest
 
-from zoonotic_risk_prediction.paths import GBIF_ANIMAL_FILENAMES, GBIF_RAW_DIR
+from zoonotic_risk_prediction.paths import GBIF_ANIMAL_FILENAMES
 from zoonotic_risk_prediction.preprocessing import animal
 
 # Run from the repository root:
@@ -58,11 +58,12 @@ def test_preprocessing_uses_the_agreed_signature() -> None:
 
 
 def test_default_source_processes_all_three_animal_files(
-    fake_regions: None, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, fake_regions: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    directory = _animal_directory(tmp_path)
     species_by_path = dict(
         zip(
-            (GBIF_RAW_DIR / filename for filename in GBIF_ANIMAL_FILENAMES),
+            (directory / filename for filename in GBIF_ANIMAL_FILENAMES),
             ("Pica pica", "Culex pipiens", "Culex modestus"),
             strict=True,
         )
@@ -75,9 +76,9 @@ def test_default_source_processes_all_three_animal_files(
 
     monkeypatch.setattr(animal, "_source_batches", batches)
     monkeypatch.setattr(animal, "_source_row_count", lambda path: 1)
-    result = animal.preprocess_animal(GBIF_RAW_DIR, end_year=2024, years=1)
+    result = animal.preprocess_animal(directory, end_year=2024, years=1)
 
-    assert read_paths == [GBIF_RAW_DIR / filename for filename in GBIF_ANIMAL_FILENAMES]
+    assert read_paths == [directory / filename for filename in GBIF_ANIMAL_FILENAMES]
     for prefix in ("pica_pica", "culex_pipiens", "culex_modestus"):
         assert result[f"{prefix}_observation_record_count_lag1"].sum() == 1
 

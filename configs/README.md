@@ -134,6 +134,23 @@ Hydra instantiates the configured `_target_` and passes its constructor settings
 from the same YAML file. The splitter receives the complete dataset and may use
 metadata such as `year` or `nuts_id` to assign rows.
 
+The included `temporal` splitter requires `year` metadata. It trains on rows
+before `test_year` and tests on rows from `test_year` onward. For example,
+`test_year: 2024` trains on 2022--2023 and tests on 2024--2025. Select it with:
+
+```bash
+uv run python scripts/train.py split=temporal model=<model-name>
+```
+
+This is the POC split: it has no validation partition because the POC does not
+perform hyperparameter tuning. Add validation support before tuning models.
+
+Override its boundary for one run without editing the configuration:
+
+```bash
+uv run python scripts/train.py split=temporal split.test_year=2024 model=<model-name>
+```
+
 ### Add A Model
 
 Add `configs/modeling/model/<name>.yaml`. For a library model that has a

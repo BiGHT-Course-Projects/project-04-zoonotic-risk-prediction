@@ -137,6 +137,12 @@ predictions to develop and validate the future metric design.
 
 5. Add focused tests for the strategy and its boundary cases.
 
+`TemporalSplitter` is the included strategy. It requires `year` metadata,
+trains on rows before its inclusive `test_year` boundary, and tests on that year
+and later years. It is a POC holdout split without validation because the POC
+does not tune hyperparameters. The default
+`configs/modeling/split/temporal.yaml` uses 2025.
+
 ## Add A Model
 
 Models are selected directly with Hydra; a factory is not needed. Add

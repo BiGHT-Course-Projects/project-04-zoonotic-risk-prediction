@@ -113,6 +113,22 @@ model. Select the dataset for one run with:
 uv run python scripts/train.py data=<name> split=<split-name> model=<model-name>
 ```
 
+### Missing Feature Values
+
+`data.drop_incomplete_rows` defaults to `false`, preserving missing
+feature values for models that support them, such as XGBoost.
+
+For negative-binomial regression, set `data.drop_incomplete_rows=true`.
+This removes rows with null, NaN, or infinite features before splitting,
+while keeping targets and metadata aligned. It does not filter missing
+metadata; null targets are rejected separately.
+
+Example:
+
+```bash
+uv run python scripts/train.py model=negative_binomial split=temporal data.drop_incomplete_rows=true
+```
+
 ### Add A Split
 
 First implement a splitter in

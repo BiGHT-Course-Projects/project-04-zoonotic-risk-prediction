@@ -47,7 +47,7 @@ Complete this file before using data. For each dataset, document:
 - **Source:** [ECDC historical West Nile virus surveillance data](https://www.ecdc.europa.eu/en/west-nile-fever/surveillance-and-disease-data/historical), annual CSV files.
 - **Coverage:** 2022–2025; reported human cases in European regions.
 - **Download date:** 27 Octobre 2026.
-- **Processing:** harmonised columns, mapped selected GAUL codes to NUTS3 2021, and summed human cases by region and year (`sandbox/targets_ecdc_yearly.ipynb`).
+- **Processing:** harmonised columns, mapped selected GAUL codes to NUTS3 2021, and summed human cases by region and year (`/src/zoonotic_risk_prediction/preprocessing/targets_yearly.py`).
 - **Limitations:** annual targets have no monthly resolution; reporting varies between countries; some region codes remain unmatched. Regions without records are displayed as zero on the map, which does not establish absence of infection.
 
 ## Eurostat demographic data

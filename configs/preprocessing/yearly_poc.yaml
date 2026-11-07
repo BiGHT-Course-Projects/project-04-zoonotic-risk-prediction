@@ -16,4 +16,4 @@ sources:
   animal: data/raw/GBIF_datasets
   environment: data/raw/environment/era5_monthly_europe.nc
 
-output_dir: data/preprocessed
+output_dir: data/processed

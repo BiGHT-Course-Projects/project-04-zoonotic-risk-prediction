@@ -38,7 +38,7 @@ Run the smoke pipeline from the repository root:
 uv run python scripts/run_smoke_pipeline.py
 ```
 
-Check that `outputs/predictions.csv` has been created and contains the dummy predictions.
+Check that `outputs/dummy_predictions.csv` has been created and contains the dummy predictions.
 
 The data are fictional. The model simply copies the current week's human case count as the prediction for the next week.
 
@@ -47,7 +47,8 @@ The data are fictional. The model simply copies the current week's human case co
 The current smoke pipeline uses fictional data stored in `data/dummy_data.csv`.
 This dataset is included so every contributor can run the same example.
 
-Information about future data sources, licensing, and provenance is available in:
+For the real-data download, folder layout, and yearly preprocessing instructions, see
+[`data/README.md`](data/README.md). Dataset sources and licensing are documented in:
 
 - [`data/README.md`](data/README.md)
 - [`data/data-provenance.md`](data/data-provenance.md)
@@ -55,7 +56,7 @@ Information about future data sources, licensing, and provenance is available in
 
 ## Current Limitations
 
-- The current dataset is fictional and is only used to verify that the pipeline runs.
+- The smoke example uses fictional data; the real-data yearly preprocessing pipeline is documented in `data/README.md`.
 - The baseline model copies the current week's human case count as the next week's prediction.
 - The model has not yet been evaluated with real-world data.
 - The system is not intended for clinical decision-making or to replace official surveillance systems.

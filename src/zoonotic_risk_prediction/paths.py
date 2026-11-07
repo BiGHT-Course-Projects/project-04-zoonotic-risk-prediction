@@ -34,3 +34,11 @@ ENVIRONMENT_ERA5_PATH = ENVIRONMENT_RAW_DIR / "era5_monthly_europe.nc"
 
 # Ecdc human case counts yearly
 TARGETS_HUMAN_YEARLY_DIR = DATA_DIR / "raw" / "human_yearly"
+
+# Shared output and optional notebook inputs.
+PROCESSED_DIR = DATA_DIR / "processed"
+ENVIRONMENT_SEA_MASK_PATH = (
+    DATA_DIR / "reference" / "sea_mask" / "era5_land_sea_mask.nc"
+)
+HOST_PREVALENCE_PATH = DATA_DIR / "raw" / "WNV_Host_Prevalence.xlsx"
+GBIF_BIRD_SAMPLE_PATH = GBIF_RAW_DIR / "birds_sample_100k.tsv"

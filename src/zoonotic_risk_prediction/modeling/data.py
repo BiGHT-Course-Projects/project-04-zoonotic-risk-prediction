@@ -60,6 +60,14 @@ def load_tabular_dataset(
     if non_numeric:
         raise ValueError(f"Feature columns must be numeric: {non_numeric}")
 
+    data = data.drop_nulls(subset=list(feature_names))
+    data = data.filter(
+        pl.all_horizontal(pl.col(column).is_finite() for column in feature_names)
+    )
+
+    if data.height == 0:
+        raise ValueError("No complete rows remain")
+
     return TabularDataset(
         features=data.select(feature_names),
         target=data.get_column(target_column),

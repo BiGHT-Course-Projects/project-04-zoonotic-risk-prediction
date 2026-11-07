@@ -1,8 +1,13 @@
 defaults:
-  - data: default
-  - model: default
+  - data: yearly_poc
+  - optional split: null
+  - optional model: null
   - training: default
   - optional experiment: null
   - _self_
 
-output_dir: outputs
+output_dir: ${hydra:runtime.output_dir}
+
+hydra:
+  run:
+    dir: outputs/train/${now:%Y-%m-%d}/${now:%H-%M-%S}

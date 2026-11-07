@@ -1,0 +1,3 @@
+_target_: zoonotic_risk_prediction.modeling.temporal_split.TemporalSplitter
+# The POC uses one temporal holdout; no validation split is needed until tuning.
+test_year: 2025

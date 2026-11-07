@@ -46,6 +46,7 @@ def run_training(cfg: DictConfig) -> Path:
         _project_path(str(data_config.input_path)),
         str(data_config.target_column),
         list(data_config.metadata_columns),
+        drop_incomplete_rows=bool(data_config.drop_incomplete_rows),
     )
     split = split_dataset(dataset, instantiate(split_config))
     train_features, train_target = to_model_arrays(dataset, split.train)

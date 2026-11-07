@@ -32,7 +32,10 @@ class TabularDataset:
 
 
 def load_tabular_dataset(
-    input_path: Path, target_column: str, metadata_columns: Collection[str]
+    input_path: Path,
+    target_column: str,
+    metadata_columns: Collection[str],
+    drop_incomplete_rows: bool = False,
 ) -> TabularDataset:
     """Load a Parquet dataset, separating its target, metadata, and numeric features."""
     if not input_path.is_file():
@@ -60,10 +63,11 @@ def load_tabular_dataset(
     if non_numeric:
         raise ValueError(f"Feature columns must be numeric: {non_numeric}")
 
-    data = data.drop_nulls(subset=list(feature_names))
-    data = data.filter(
-        pl.all_horizontal(pl.col(column).is_finite() for column in feature_names)
-    )
+    if drop_incomplete_rows:
+        data = data.drop_nulls(subset=list(feature_names))
+        data = data.filter(
+            pl.all_horizontal(pl.col(column).is_finite() for column in feature_names)
+        )
 
     if data.height == 0:
         raise ValueError("No complete rows remain")

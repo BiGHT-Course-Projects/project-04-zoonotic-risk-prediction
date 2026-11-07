@@ -3,3 +3,4 @@ target_column: target
 metadata_columns:
   - nuts_id
   - year
+drop_incomplete_rows: false

@@ -119,6 +119,7 @@ predictions to develop and validate the future metric design.
    from zoonotic_risk_prediction.modeling.data import TabularDataset
    from zoonotic_risk_prediction.modeling.splitting import SplitIndices
 
+
    class MySplitter:
        def split(self, dataset: TabularDataset) -> SplitIndices:
            return SplitIndices(train=train_indices, test=test_indices)

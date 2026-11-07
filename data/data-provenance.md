@@ -46,7 +46,7 @@ Complete this file before using data. For each dataset, document:
 
 - **Source:** [ECDC historical West Nile virus surveillance data](https://www.ecdc.europa.eu/en/west-nile-fever/surveillance-and-disease-data/historical), annual CSV files.
 - **Coverage:** 2022–2025; reported human cases in European regions.
-- **Download date:** not recorded.
+- **Download date:** 27 Octobre 2026.
 - **Processing:** harmonised columns, mapped selected GAUL codes to NUTS3 2021, and summed human cases by region and year (`sandbox/targets_ecdc_yearly.ipynb`).
 - **Limitations:** annual targets have no monthly resolution; reporting varies between countries; some region codes remain unmatched. Regions without records are displayed as zero on the map, which does not establish absence of infection.
 
@@ -54,6 +54,6 @@ Complete this file before using data. For each dataset, document:
 
 - **Source:** [Eurostat database](https://ec.europa.eu/eurostat/web/main/data/database): population density (`demo_r_d3dens`), population by age (local file `estat_demo_r_population.tsv.gz`), GDP per inhabitant (`nama_10r_3gdp`), and NUTS 2021 urban-rural classification.
 - **Coverage:** European NUTS3 regions; density 1990–2024, population 1990–2025, GDP 2000–2024; static NUTS 2021 urban-rural categories.
-- **Download date:** not recorded.
+- **Download date:** 12 Octobre 2026.
 - **Processing:** retained reference NUTS3 codes, parsed missing values and flags, and computed available-value means over the preceding five years. Applied `log1p` to density and population age groups (<15, 15–64, ≥65); treated zero population as missing. Repeated annual features and static urban-rural categories across months (`preprocessing/demographics.py`).
 - **Limitations:** incomplete regional/year coverage; monthly values contain no within-year variation; NUTS 2021/2024 differences leave some regions unmatched; five-year means may use fewer than five observations.

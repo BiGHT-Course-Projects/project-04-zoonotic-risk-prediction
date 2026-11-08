@@ -6,6 +6,7 @@ Columns:
 - `nuts_id`: NUTS3 region code, e.g. ITI44.
 - `year`: year shown in the dropdown.
 - `risk_score`: fake prediction from 0 to 1 for 2026/2027. Blank for historical years.
+- `predicted_cases`: synthetic non-negative integer annual human case prediction for 2026/2027. Blank for historical years. Shown in region details; map colors and rankings use only `risk_score`.
 - `average_temperature_c`: fake average temperature shown in region details.
 - `is_mock`: true for every example row.
 

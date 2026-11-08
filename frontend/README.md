@@ -24,7 +24,7 @@ Open http://127.0.0.1:4173/. Use a current browser with `DecompressionStream` su
 ## Years and modes
 
 - **2022–2025: Data mode.** Reported human WNV cases from `data/raw/human_yearly/data-YYYY.csv`. The default is the latest available year. Classes: 0, 1–5, 6–20, 21–50, and >50 cases. Missing counts are filled with zero by the preprocessing pipeline. Regions absent from the processed file show “No data”. Tooltips show the actual count.
-- **2026–2027: Prediction mode.** Synthetic risk scores from `outputs/mock_output.csv`, not model outputs or infection probabilities. These are the one-year and two-year scenarios after the latest dataset year. Prediction mode uses a subtle blue tint and a brighter cyan indicator.
+- **2026–2027: Prediction mode.** Synthetic risk scores and predicted annual human case counts from `outputs/mock_output.csv`, not model outputs or infection probabilities. These are the one-year and two-year scenarios after the latest dataset year. Prediction mode uses a subtle blue tint and a brighter cyan indicator.
 - Select a year without resetting the current map view. Scroll to zoom, drag to pan, hover to inspect, or click a region to retain its details in the footer.
 
 ## Historical case data
@@ -46,7 +46,7 @@ Boundaries: Eurostat / GISCO, © EuroGeographics. The `01M` geometry is rendered
 
 ## Region features and predictions
 
-The website reads `outputs/mock_output.csv` directly through `frontend/data/mock_output.csv` (a symlink). It contains fake risk scores for 2026–2027 and fake average temperatures for the years present in the CSV. No predictions or temperatures are generated in the browser. See `outputs/README.md` for the format.
+The website reads `outputs/mock_output.csv` directly through `frontend/data/mock_output.csv` (a symlink). It contains fake risk scores and predicted case counts for 2026–2027 and fake average temperatures for the years present in the CSV. No predictions or temperatures are generated in the browser. See `outputs/README.md` for the format.
 
 Add a column to that CSV and a row definition to `frontend/region-features.js` to display more supplementary information. Historical cases still come from the processed ECDC CSV.
 
@@ -59,3 +59,5 @@ Add a column to that CSV and a row definition to `frontend/region-features.js` t
 - `region-features.js`: the small list of supplementary fields displayed in the details panel.
 
 For data changes, edit the CSVs. For an additional field, add its CSV column and a definition in `region-features.js`. The app matches values by year and NUTS3 ID.
+
+Prediction case counts appear in the selected region details. Map colors and risk rankings depend only on the risk score.

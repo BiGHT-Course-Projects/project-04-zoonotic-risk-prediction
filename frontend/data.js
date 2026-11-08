@@ -7,8 +7,8 @@ async function loadModelOutput() {
   if (!response.ok) throw new Error("Model output CSV unavailable");
   const [header, ...lines] = (await response.text()).trim().split(/\r?\n/);
   const columns = header.split(",");
-  if (!["nuts_id", "year", "risk_score", "average_temperature_c"].every((key) => columns.includes(key))) {
-    throw new Error("Output CSV needs nuts_id,year,risk_score,average_temperature_c");
+  if (!["nuts_id", "year", "risk_score", "predicted_cases", "average_temperature_c"].every((key) => columns.includes(key))) {
+    throw new Error("Output CSV needs nuts_id,year,risk_score,predicted_cases,average_temperature_c");
   }
   const output = {};
   for (const line of lines) {
@@ -16,11 +16,12 @@ async function loadModelOutput() {
     const cells = line.split(",");
     const row = Object.fromEntries(columns.map((key, index) => [key, cells[index]?.trim() ?? ""]));
     if (!row.nuts_id || !/^\d{4}$/.test(row.year)) throw new Error("Invalid output region/year");
-    for (const key of ["risk_score", "average_temperature_c"]) {
+    for (const key of ["risk_score", "predicted_cases", "average_temperature_c"]) {
       row[key] = row[key] === "" ? null : Number(row[key]);
       if (row[key] !== null && !Number.isFinite(row[key])) throw new Error(`Invalid ${key}`);
     }
     if (row.risk_score !== null && (row.risk_score < 0 || row.risk_score > 1)) throw new Error("Risk scores must be between 0 and 1");
+    if (row.predicted_cases !== null && (!Number.isSafeInteger(row.predicted_cases) || row.predicted_cases < 0)) throw new Error("Predicted cases must be non-negative integers");
     output[row.year] ??= {};
     if (output[row.year][row.nuts_id]) throw new Error("Duplicate output region/year");
     output[row.year][row.nuts_id] = row;

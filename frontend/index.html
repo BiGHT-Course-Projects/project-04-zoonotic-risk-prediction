@@ -70,6 +70,11 @@
           </div>
             <aside class="region-panel" id="region-panel" aria-labelledby="region-panel-title">
               <div class="region-panel-top"><span>REGION DETAILS</span><button id="focus-region" aria-label="Zoom to selected region" title="Zoom to selected region"><i data-icon="crosshair"></i></button></div>
+              <form id="region-search-form" class="region-search" role="search">
+                <label for="region-search-input">Find a NUTS region</label>
+                <input id="region-search-input" type="search" placeholder="Region name or NUTS code" autocomplete="off" aria-controls="region-search-results" disabled>
+                <div id="region-search-results" class="region-search-results" aria-live="polite" hidden></div>
+              </form>
               <div id="region-panel-content" aria-live="polite"></div>
             </aside>
           <footer class="map-footer">

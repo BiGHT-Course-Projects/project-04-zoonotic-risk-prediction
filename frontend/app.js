@@ -97,9 +97,9 @@ function refreshMap() {
   document.body.classList.toggle("prediction-mode", prediction);
   $("#mode-label").textContent = prediction ? "PREDICTION MODE" : "DATA MODE";
   $("#mode-description").innerHTML = prediction
-    ? `<strong>How the model works</strong><p>The planned boosting model combines animal observations, population density, past human cases, and weather to estimate regional West Nile fever risk.</p><small>The predictions shown here are synthetic demos. The model is not connected yet.</small>`
+    ? `<strong>How the model works</strong><p>The planned boosting model combines animal observations, population density, past human cases, and weather to estimate regional West Nile fever risk and the number of human cases.</p><small>The predictions shown here are synthetic demos. The model is not connected yet.</small>`
     : `<strong>Where the data comes from</strong><p>Annual human West Nile virus case counts from ECDC, the European Centre for Disease Prevention and Control, for 2022–2025.</p><small>Prepared by the project preprocessing pipeline, which maps GAUL codes to NUTS3 and fills missing counts with zero.</small><a href="https://www.ecdc.europa.eu/en/west-nile-fever/surveillance-and-disease-data/historical" target="_blank" rel="noopener noreferrer">ECDC historical surveillance ↗</a>`;
-  $("#data-caption").textContent = prediction ? "Demo prediction · Synthetic risk, not model output" : "ECDC human cases · Preprocessing fills missing counts with zero";
+  $("#data-caption").textContent = prediction ? "Demo prediction · Synthetic risk and case counts" : "ECDC human cases · Preprocessing fills missing counts with zero";
   const bins = prediction ? [["low", "Low"], ["moderate", "Moderate"], ["high", "High"]] : CASE_BINS;
   $("#map-legend").innerHTML = `<span class="legend-caption">${prediction ? "DEMO RISK" : "HUMAN CASES"}</span>` + bins.map(([level, label]) => `<span class="legend-filter ${level}"><span></span>${label}</span>`).join("");
   mapState.regions.forEach((region) => {
@@ -170,7 +170,8 @@ function renderRegionPanel() {
   const ranking = rank == null
     ? '<div class="region-rank missing"><span>Unranked · No data</span></div>'
     : `<div class="region-rank ${region.level}"><strong>${formatNumber.format(rank)} <span>/ ${formatNumber.format(rankedRegions.length)}</span></strong><small>${prediction ? "Highest demo risk" : "Highest reported cases"} · ${state.year}</small></div>`;
-  const caseCount = prediction ? "—" : region.count == null ? "No data" : formatNumber.format(region.count);
+  const count = prediction ? region.output?.predicted_cases ?? null : region.count;
+  const caseCount = count == null ? "No data" : formatNumber.format(count);
   const features = REGION_FEATURES.map((feature) => {
     const value = feature.value(region, state.year);
     const display = value == null ? "No data" : `${value}${feature.unit ? ` ${feature.unit}` : ""}`;
@@ -180,7 +181,7 @@ function renderRegionPanel() {
     <h2 id="region-panel-title">${escapeHTML(region.name)}</h2>
     <p class="region-panel-meta">${escapeHTML(region.id)} · ${escapeHTML(region.countryName)} · ${state.year}</p>
     ${ranking}
-    <div class="region-case-count"><span>Reported human cases</span><strong>${caseCount}</strong><small>${prediction ? "No observations for this prediction year" : region.count == null ? "No reported count for this region and year" : "ECDC · annual count"}</small></div>
+    <div class="region-case-count"><span>${prediction ? "Predicted human cases" : "Reported human cases"}</span><strong>${caseCount}</strong><small>${prediction ? count == null ? "No predicted count for this region and year" : "Synthetic demo · annual case count" : region.count == null ? "No reported count for this region and year" : "ECDC · annual count"}</small></div>
     ${prediction ? `<div class="region-prediction"><span>Demo prediction</span><strong>${escapeHTML(valueLabel(region))}</strong></div>` : ""}
     <div class="region-features-heading">REGION FEATURES</div>
     <dl class="region-features">${features}</dl>`;
@@ -254,6 +255,41 @@ function selectRegion(id) {
   refreshMap();
   centerRegion(region);
 }
+
+// Search by NUTS code, region name, or country, ignoring accents.
+const normalizeRegionSearch = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+let regionSearchMatches = [];
+function searchRegions() {
+  const query = normalizeRegionSearch($("#region-search-input").value);
+  const results = $("#region-search-results");
+  results.hidden = !query;
+  regionSearchMatches = query ? mapState.regions.filter((region) =>
+    normalizeRegionSearch(`${region.id} ${region.name} ${region.countryName}`).includes(query)
+  ).sort((a, b) => Number(normalizeRegionSearch(b.id) === query) - Number(normalizeRegionSearch(a.id) === query) || a.name.localeCompare(b.name)).slice(0, 10) : [];
+  results.innerHTML = regionSearchMatches.length
+    ? regionSearchMatches.map((region) => `<button type="button" data-search-region="${escapeHTML(region.id)}"><strong>${escapeHTML(region.name)}</strong><small>${escapeHTML(region.id)} · ${escapeHTML(region.countryName)}</small></button>`).join("")
+    : '<p>No matching regions</p>';
+}
+function chooseSearchRegion(id) {
+  selectRegion(id);
+  $("#region-search-input").value = "";
+  $("#region-search-results").hidden = true;
+}
+$("#region-search-input").addEventListener("input", searchRegions);
+$("#region-search-input").addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.currentTarget.value = "";
+    searchRegions();
+  }
+});
+$("#region-search-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (regionSearchMatches.length && $("#region-search-input").value.trim()) chooseSearchRegion(regionSearchMatches[0].id);
+});
+$("#region-search-results").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-search-region]");
+  if (button) chooseSearchRegion(button.dataset.searchRegion);
+});
 
 // Pointer controls: click to select, drag to pan, scroll to zoom
 mapSvg.addEventListener("pointerdown", (event) => {
@@ -382,6 +418,7 @@ async function loadMap() {
     }
     $("#raw-boundary-map").append(fragment);
     refreshMap();
+    $("#region-search-input").disabled = false;
     loading.hidden = true;
     select.disabled = false;
   } catch (error) {

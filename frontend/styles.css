@@ -1331,3 +1331,14 @@ main.map-only {
 .region-rank.most {
   color: #e88496;
 }
+
+.region-search { margin: 18px 0; }
+.region-search label { display: block; margin-bottom: 8px; font-size: 12px; color: #a9bfce; }
+.region-search input { width: 100%; box-sizing: border-box; padding: 11px 12px; border: 1px solid #355066; border-radius: 8px; background: #0b1723; color: #edf5fb; font: inherit; font-size: 13px; }
+.region-search input:focus-visible, .region-search-results button:focus-visible { outline: 2px solid #62d4ec; outline-offset: 2px; }
+.region-search-results { max-height: 240px; overflow-y: auto; margin-top: 6px; border: 1px solid #355066; border-radius: 8px; }
+.region-search-results button { display: block; width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid #263c4e; background: #102333; color: #edf5fb; text-align: left; cursor: pointer; }
+.region-search-results button:hover { background: #1a3549; }
+.region-search-results strong, .region-search-results small { display: block; }
+.region-search-results small { margin-top: 4px; color: #a9bfce; }
+.region-search-results p { padding: 10px 12px; margin: 0; color: #a9bfce; font-size: 13px; }

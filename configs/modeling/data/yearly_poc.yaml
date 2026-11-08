@@ -1,0 +1,6 @@
+input_path: data/preprocessed/features_yearly_poc_2022-2025_all.parquet
+target_column: target
+metadata_columns:
+  - nuts_id
+  - year
+drop_incomplete_rows: false

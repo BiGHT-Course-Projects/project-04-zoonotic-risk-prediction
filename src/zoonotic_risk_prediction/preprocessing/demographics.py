@@ -1,8 +1,10 @@
 """Leakage-safe monthly demographic features at NUTS3 level.
 
-Every public function returns:
-nuts_id | year | month | <feature column(s)>
-It does not write files, choose paths, join sources, or cache results.
+Public functions return sparse Polars frames with ``nuts_id``, ``year``,
+``month`` and feature columns. Dynamic features filter each source year to its
+applicable NUTS edition, convert historical values to 2021, and retain 2024
+codes unchanged. Annual values are averaged over Y-5 through Y-1 before being
+expanded to months. Returned frames are not joined to target rows.
 """
 
 from collections.abc import Collection
@@ -12,7 +14,8 @@ from typing import cast
 import polars as pl
 from numbers_parser import Document
 
-# Maps Eurostat's age labels to the final output-column names.
+from zoonotic_risk_prediction.geo.nuts3 import _load_nuts3_ids
+
 AGE_FEATURES = {
     "Y_LT15": "population_less_15y",
     "Y15-64": "population_15_64y",
@@ -20,9 +23,30 @@ AGE_FEATURES = {
 }
 
 
+def _nuts_edition_for_year(year: int) -> int:
+    """Return the assumed NUTS edition for an observation year.
+
+    Eurostat's version name is not always its first applicable year; for
+    example, NUTS 2016 was applicable for data transmission from 2018. Published
+    historical values can also use later codes, which this assumption filters out.
+    """
+    if 2008 <= year <= 2011:
+        return 2006
+    if 2012 <= year <= 2014:
+        return 2010
+    if 2015 <= year <= 2017:
+        return 2013
+    if 2018 <= year <= 2020:
+        return 2016
+    if 2021 <= year <= 2023:
+        return 2021
+    if 2024 <= year <= 2026:
+        return 2024
+    raise ValueError(f"No NUTS edition configured for observation year {year}")
+
+
 def _read_eurostat(source: Path) -> tuple[pl.DataFrame, list[int]]:
     """Read a Eurostat TSV while preserving raw missing markers and flags."""
-    # Values such as ": b" and "123.4 @N" must be interpreted before numeric conversion.
     raw = pl.read_csv(source, separator="\t", infer_schema=False)
     metadata_column = raw.columns[0]
     # Eurostat packs dimension names and values into one comma-separated column.
@@ -38,23 +62,23 @@ def _read_eurostat(source: Path) -> tuple[pl.DataFrame, list[int]]:
     return pl.concat([metadata, values], how="horizontal"), years
 
 
+def _parse_eurostat_value(column: str) -> pl.Expr:
+    """Parse numeric prefixes with flags; missing markers become null."""
+    return (
+        pl.col(column)
+        .str.strip_chars()
+        .str.extract(r"^([+-]?(?:\d+(?:\.\d*)?|\.\d+))", 1)
+        .cast(pl.Float64, strict=False)
+    )
+
+
 def _annual_feature(
     data: pl.DataFrame,
-    years: Collection[int],
+    year: int,
     value_column: str,
     valid_nuts3_ids: Collection[str],
 ) -> pl.DataFrame:
-    """
-    Turns one filtered Eurostat slice into a tidy annual table.
-        1. Retains only IDs in the caller-provided official NUTS3 reference.
-        2. Removes XXX, ZZZ, extra-regio, aggregate, and other non-reference codes through reference membership, rather than a fragile code blacklist.
-        3. Fails if more than one row remains for a NUTS3 ID, because that would make a feature ambiguous.
-        4. Parses every annual cell, converting markers to nulls and stripping flags.
-        5. Converts wide annual data:
-            nuts_id | 2019 | 2020 | 2021
-        into long data:
-            nuts_id | source_year | feature_value
-    """
+    """Filter one year's Eurostat cells to its edition and parse the values."""
     rows = data.filter(pl.col("geo").is_in(valid_nuts3_ids))
     duplicates = (
         rows.group_by("geo").len().filter(pl.col("len") > 1).get_column("geo").to_list()
@@ -62,52 +86,141 @@ def _annual_feature(
     if duplicates:
         raise ValueError(f"Duplicate NUTS3 rows for {value_column}: {duplicates[:5]}")
 
-    year_columns = [str(year) for year in years]
-    numeric_values = rows.select(
+    return rows.select(
         pl.col("geo").alias("nuts_id"),
-        *[
-            pl.when(
-                pl.col(column).str.strip_chars().eq("")
-                | pl.col(column).str.strip_chars().str.starts_with(":")
-            )
-            .then(pl.lit(None, dtype=pl.Float64))
-            .otherwise(
-                pl.col(column)
-                .str.strip_chars()
-                .str.extract(r"^([+-]?(?:\d+(?:\.\d*)?|\.\d+))", 1)
-                .cast(pl.Float64, strict=False)
-            )
-            .alias(column)
-            for column in year_columns
-        ],
+        pl.lit(year, dtype=pl.Int64).alias("source_year"),
+        _parse_eurostat_value(str(year)).alias(value_column),
     )
-    return numeric_values.unpivot(
-        on=year_columns,
-        index="nuts_id",
-        variable_name="source_year",
-        value_name=value_column,
-    ).with_columns(pl.col("source_year").cast(pl.Int64))
 
 
-def _five_year_average(
+def _convert_annual(
     annual: pl.DataFrame,
+    source_version: int,
+    value_column: str,
+    *,
+    is_rate: bool,
+    weight: str,
+    valid_2021_ids: Collection[str],
+) -> pl.DataFrame:
+    """Convert one annual slice to 2021; pass 2021/2024 values through.
+
+    Historical IDs without a matrix entry are kept unchanged if present in the
+    2021 reference; otherwise they are dropped. For a target with a direct
+    unchanged value, that value takes precedence over converted contributions.
+    """
+    if source_version not in (2006, 2010, 2013, 2016, 2021, 2024):
+        raise ValueError(f"Unsupported NUTS edition: {source_version}")
+    rows = annual.select("nuts_id", value_column).drop_nulls(value_column)
+    if rows.is_empty() or source_version in (2021, 2024):
+        return rows
+
+    from zoonotic_risk_prediction.geo.nuts3 import (
+        convert_and_aggregate_to_2021,
+        load_matrix,
+    )
+
+    matrix = load_matrix(source_version)
+    matrix_codes = set(matrix[f"code_v{source_version}"].dropna())
+    mapped = rows.filter(pl.col("nuts_id").is_in(matrix_codes))
+    direct = rows.filter(
+        ~pl.col("nuts_id").is_in(matrix_codes) & pl.col("nuts_id").is_in(valid_2021_ids)
+    )
+    if mapped.is_empty():
+        return direct
+
+    converted = convert_and_aggregate_to_2021(
+        mapped.select(
+            pl.col("nuts_id").alias("nuts3_id"),
+            pl.col(value_column).alias("values"),
+        ),
+        source_version=source_version,
+        is_rate=is_rate,
+        weight=weight,
+    ).rename({"target_code": "nuts_id", "values": value_column})
+    # Prefer direct values for matching targets to avoid adding them twice;
+    # retain the converted source's contributions to other targets.
+    converted = converted.join(direct.select("nuts_id"), on="nuts_id", how="anti")
+    if converted.filter(~pl.col(value_column).is_finite()).height:
+        raise ValueError(f"Invalid conversion weights for {value_column}")
+    return pl.concat([direct, converted], how="vertical")
+
+
+def _prepare_dynamic_annual(
+    data: pl.DataFrame,
+    source_years: Collection[int],
     value_column: str,
     end_year: int,
     years: int,
+    *,
+    is_rate: bool,
+    weight: str,
+    zero_is_missing: bool = False,
 ) -> pl.DataFrame:
-    """Calculate available-value means from Y-5 through Y-1 for each target year using only existing values. If all empty drops it."""
+    """Filter each required source year to its edition and convert annually.
+
+    Population zeros are dropped before conversion when ``zero_is_missing``.
+    Years outside the supported edition schedule raise if they contain values.
+    """
     if years < 1:
         raise ValueError("years must be at least 1")
+    required_years = sorted(
+        year for year in source_years if end_year - years - 4 <= year < end_year
+    )
+    empty = pl.DataFrame(
+        schema={"nuts_id": pl.String, "source_year": pl.Int64, value_column: pl.Float64}
+    )
+    if not required_years:
+        return empty
 
+    converted: list[pl.DataFrame] = []
+    for year in required_years:
+        try:
+            edition = _nuts_edition_for_year(year)
+        except ValueError:
+            values = data.select(_parse_eurostat_value(str(year)).alias("value"))
+            values = values.drop_nulls("value")
+            if zero_is_missing:
+                values = values.filter(pl.col("value") != 0)
+            if not values.is_empty():
+                raise
+            continue
+        source_ids = _load_nuts3_ids(edition)
+        annual = _annual_feature(data, year, value_column, source_ids)
+        annual = annual.drop_nulls(value_column)
+        if zero_is_missing:
+            annual = annual.filter(pl.col(value_column) != 0)
+        if annual.is_empty():
+            continue
+        valid_2021_ids = _load_nuts3_ids(2021) if edition < 2021 else set()
+        result = _convert_annual(
+            annual,
+            edition,
+            value_column,
+            is_rate=is_rate,
+            weight=weight,
+            valid_2021_ids=valid_2021_ids,
+        )
+        converted.append(
+            result.with_columns(pl.lit(year, dtype=pl.Int64).alias("source_year"))
+        )
+    if not converted:
+        return empty
+    return pl.concat(converted).select("nuts_id", "source_year", value_column)
+
+
+def _five_year_average(
+    annual: pl.DataFrame, value_column: str, end_year: int, years: int
+) -> pl.DataFrame:
+    """Average available values from Y-5 through Y-1; omit all-missing rows."""
+    if years < 1:
+        raise ValueError("years must be at least 1")
     start_year = end_year - years + 1
     if annual.is_empty():
         return pl.DataFrame(
             schema={"nuts_id": pl.String, "year": pl.Int64, value_column: pl.Float64}
         )
-
     values_by_year: list[pl.DataFrame] = []
     for target_year in range(start_year, end_year + 1):
-        # Missing years reduce coverage but never cause the current/future year to leak in.
         values_by_year.append(
             annual.filter(
                 pl.col("source_year").is_between(target_year - 5, target_year - 1)
@@ -118,7 +231,6 @@ def _five_year_average(
             .with_columns(pl.lit(target_year).alias("year"))
             .select("nuts_id", "year", value_column)
         )
-
     return pl.concat(values_by_year, how="vertical")
 
 
@@ -130,72 +242,63 @@ def _annual_to_monthly(annual: pl.DataFrame) -> pl.DataFrame:
 
 
 def _select_rows(data: pl.DataFrame, **filters: str) -> pl.DataFrame:
-    """Small filtering helper."""
+    """Filter Eurostat dimensions."""
     for column, value in filters.items():
         data = data.filter(pl.col(column) == value)
     return data
 
 
-def preprocess_density(
-    source: Path,
-    valid_nuts3_ids: Collection[str],
-    end_year: int,
-    years: int,
-) -> pl.DataFrame:
-    """Return log1p five-year mean population density for each target month."""
+def preprocess_density(source: Path, end_year: int, years: int) -> pl.DataFrame:
+    """Return log1p of the five-year density mean; conversion uses area weights."""
     data, source_years = _read_eurostat(source)
-    rows = _select_rows(data, freq="A", unit="PER_KM2")
-    annual = _annual_feature(rows, source_years, "population_density", valid_nuts3_ids)
-
+    annual = _prepare_dynamic_annual(
+        _select_rows(data, freq="A", unit="PER_KM2"),
+        source_years,
+        "population_density",
+        end_year,
+        years,
+        is_rate=True,
+        weight="areaKm",
+    )
     annual = _five_year_average(annual, "population_density", end_year, years)
-    annual = annual.with_columns(pl.col("population_density").log1p())
-    return _annual_to_monthly(annual)
+    return _annual_to_monthly(annual.with_columns(pl.col("population_density").log1p()))
 
 
-def preprocess_gdp(
-    source: Path,
-    valid_nuts3_ids: Collection[str],
-    end_year: int,
-    years: int,
-) -> pl.DataFrame:
-    """Return five-year mean GDP per capita for each target month."""
+def preprocess_gdp(source: Path, end_year: int, years: int) -> pl.DataFrame:
+    """Return the five-year GDP per capita mean; conversion uses population weights."""
     data, source_years = _read_eurostat(source)
-    rows = _select_rows(data, freq="A", unit="EUR_HAB")
-    annual = _annual_feature(rows, source_years, "gdp_per_capita", valid_nuts3_ids)
+    annual = _prepare_dynamic_annual(
+        _select_rows(data, freq="A", unit="EUR_HAB"),
+        source_years,
+        "gdp_per_capita",
+        end_year,
+        years,
+        is_rate=True,
+        weight="pop18",
+    )
     return _annual_to_monthly(
         _five_year_average(annual, "gdp_per_capita", end_year, years)
     )
 
 
-def preprocess_population(
-    source: Path,
-    valid_nuts3_ids: Collection[str],
-    end_year: int,
-    years: int,
-) -> pl.DataFrame:
-    """Return log1p five-year mean population age bins for each target month."""
+def preprocess_population(source: Path, end_year: int, years: int) -> pl.DataFrame:
+    """Return log1p five-year means of population age-bin counts per month."""
     data, source_years = _read_eurostat(source)
-    # sex=T means total population, not male or female only.
     base_rows = _select_rows(data, freq="A", unit="NR", sex="T")
     frames: list[pl.DataFrame] = []
-
     for age, feature_name in AGE_FEATURES.items():
-        annual = _annual_feature(
+        annual = _prepare_dynamic_annual(
             base_rows.filter(pl.col("age") == age),
             source_years,
             feature_name,
-            valid_nuts3_ids,
-        )
-        # Project policy: observed zero population is treated as unavailable data.
-        annual = annual.with_columns(
-            pl.when(pl.col(feature_name) == 0)
-            .then(pl.lit(None, dtype=pl.Float64))
-            .otherwise(pl.col(feature_name))
-            .alias(feature_name)
+            end_year,
+            years,
+            is_rate=False,
+            weight="pop18",
+            zero_is_missing=True,
         )
         annual = _five_year_average(annual, feature_name, end_year, years)
-        annual = annual.with_columns(pl.col(feature_name).log1p())
-        frames.append(annual)
+        frames.append(annual.with_columns(pl.col(feature_name).log1p()))
 
     population = frames[0]
     for frame in frames[1:]:
@@ -206,6 +309,7 @@ def preprocess_population(
 
 
 def _read_urban_rural(source: Path) -> pl.DataFrame:
+    """Read ID and category columns from the NUTS 2021 Numbers sheet."""
     document = Document(source)
     sheet = next(sheet for sheet in document.sheets if sheet.name == "Urban-rural")
     rows = cast(list[list[object]], sheet.tables[0].rows(values_only=True))
@@ -225,31 +329,14 @@ def _read_urban_rural(source: Path) -> pl.DataFrame:
     )
 
 
-def preprocess_urban_rural(
-    source: Path,
-    valid_nuts3_ids: Collection[str],
-    end_year: int,
-    years: int,
-) -> pl.DataFrame:
+def preprocess_urban_rural(source: Path, end_year: int, years: int) -> pl.DataFrame:
     """Repeat the static NUTS3 urban-rural classification for each target month."""
     data = _read_urban_rural(source)
-    required = {"NUTS_ID", "URBAN-RURAL CATEGORY"}
-    if missing := required.difference(data.columns):
-        raise ValueError(f"Urban-rural file is missing columns: {sorted(missing)}")
-
-    categories = data.filter(pl.col("NUTS_ID").is_in(valid_nuts3_ids)).select(
-        "NUTS_ID", "URBAN-RURAL CATEGORY"
-    )
-    # Do not guess a NUTS 2021-to-2024 conversion; unmapped regions remain missing.
-    categories = categories.rename(
-        {
-            "NUTS_ID": "nuts_id",
-            "URBAN-RURAL CATEGORY": "urban_rural_classification",
-        }
+    categories = data.select("NUTS_ID", "URBAN-RURAL CATEGORY").rename(
+        {"NUTS_ID": "nuts_id", "URBAN-RURAL CATEGORY": "urban_rural_classification"}
     )
     if categories.get_column("nuts_id").is_duplicated().any():
         raise ValueError("Urban-rural file contains duplicate NUTS3 classifications")
-
     categories = categories.with_columns(
         pl.col("urban_rural_classification").cast(pl.Float64, strict=False)
     )

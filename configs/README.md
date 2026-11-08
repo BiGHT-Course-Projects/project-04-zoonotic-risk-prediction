@@ -8,25 +8,31 @@ making runs reproducible while allowing command-line overrides.
 
 ```text
 configs/
-├── config.yaml
-├── data/
-│   └── default.yaml
-├── model/
-│   └── default.yaml
-├── training/
-│   └── default.yaml
-└── experiment/
-    └── README.md
+├── modeling/
+│   ├── config.yaml
+│   ├── data/
+│   │   └── yearly_poc.yaml
+│   ├── model/
+│   │   └── <model>.yaml
+│   ├── split/
+│   │   └── <split>.yaml
+│   ├── training/
+│   │   └── default.yaml
+│   └── experiment/
+│       └── README.md
+└── preprocessing/
+    ├── config.yaml
+    └── yearly_poc.yaml
 ```
 
-- `config.yaml` is the composition root. Its `defaults` list selects one
+- `modeling/config.yaml` is the modeling composition root. Its `defaults` list selects one
   configuration from each group.
-- `data/` contains dataset locations, schema choices, and preprocessing
-  options.
-- `model/` contains model types and their hyperparameters.
-- `training/` contains training procedure settings, such as a random seed,
-  split ratio, and number of epochs.
-- `experiment/` contains named, reproducible combinations of overrides. For
+- `modeling/data/` contains dataset paths plus target and metadata column names.
+- `modeling/model/` contains model `_target_` values and constructor parameters.
+- `modeling/split/` contains splitter `_target_` values and split parameters.
+- `modeling/training/` contains model-independent settings, such as sample
+  weighting.
+- `modeling/experiment/` contains named, reproducible combinations of overrides. For
   example, `experiment/baseline.yaml` can select a model and override its
   training settings.
 
@@ -40,74 +46,225 @@ Keep each YAML file focused on one concern. The root configuration defines
 project-wide values and composes the groups; group files define values within
 their corresponding top-level key.
 
-Use the `defaults` list in `config.yaml` to choose the standard variants:
+Use the `defaults` list in `modeling/config.yaml` to choose the standard variants:
 
 ```yaml
 defaults:
-  - data: default
-  - model: default
+  - data: yearly_poc
+  - optional split: null
+  - optional model: null
   - training: default
   - optional experiment: null
   - _self_
 ```
 
-The optional `experiment` group has no default selection. Selecting an
+The optional `split`, `model`, and `experiment` groups have no default
+selection. A training run must select a split and model explicitly. Selecting an
 experiment allows it to compose coordinated overrides without making every run
 depend on an experiment file.
+
+See `src/zoonotic_risk_prediction/modeling/README.md` for the training
+contracts, how to add a model or splitter, and how to run an experiment.
 
 Use OmegaConf interpolation to reference other settings instead of duplicating
 them, for example `checkpoint_dir: ${output_dir}/checkpoints`. Do not commit
 credentials, API keys, or machine-specific paths. Supply those from ignored
 environment files or at runtime instead.
 
-## Python Entry Point
+## Modeling
 
-Decorate an executable module with `@hydra.main`. If the module is placed at
-`src/zoonotic_risk_prediction/train.py`, its configuration path is relative to
-that file:
+`configs/modeling/config.yaml` composes one dataset configuration and one
+training configuration by default. Split and model configurations are optional
+at composition time, but a training run requires both:
+
+```bash
+uv run python scripts/train.py split=<split-name> model=<model-name>
+```
+
+For example, after adding `configs/modeling/split/temporal.yaml` and
+`configs/modeling/model/xgboost.yaml`:
+
+```bash
+uv run python scripts/train.py split=temporal model=xgboost
+```
+
+Hydra writes the resolved configuration and generated training artifacts to a
+timestamped directory under `outputs/train/`.
+
+### Add A Dataset
+
+Add `configs/modeling/data/<name>.yaml`. The tabular loader reads one Parquet
+file, uses the configured target and metadata columns, and treats every other
+column as a numerical model feature:
+
+```yaml
+input_path: data/preprocessed/my_dataset.parquet
+target_column: target
+metadata_columns:
+  - nuts_id
+  - year
+```
+
+The target must be numerical and non-null. Features must be numerical. Metadata
+is retained for splitting and saved predictions, but is never passed to the
+model. Select the dataset for one run with:
+
+```bash
+uv run python scripts/train.py data=<name> split=<split-name> model=<model-name>
+```
+
+### Missing Feature Values
+
+`data.drop_incomplete_rows` defaults to `false`, preserving missing
+feature values for models that support them, such as XGBoost.
+
+For negative-binomial regression, set `data.drop_incomplete_rows=true`.
+This removes rows with null, NaN, or infinite features before splitting,
+while keeping targets and metadata aligned. It does not filter missing
+metadata; null targets are rejected separately.
+
+Example:
+
+```bash
+uv run python scripts/train.py model=negative_binomial split=temporal data.drop_incomplete_rows=true
+```
+
+### Add A Split
+
+First implement a splitter in
+`src/zoonotic_risk_prediction/modeling/`. Its `split(dataset)` method must
+return `SplitIndices` containing non-empty, non-overlapping integer row indices
+for training and testing; validation indices are optional.
+
+Then add `configs/modeling/split/<name>.yaml`:
+
+```yaml
+_target_: zoonotic_risk_prediction.modeling.my_splitter.MySplitter
+
+# Settings passed to MySplitter.__init__.
+train_end_year: 2024
+test_year: 2025
+```
+
+Hydra instantiates the configured `_target_` and passes its constructor settings
+from the same YAML file. The splitter receives the complete dataset and may use
+metadata such as `year` or `nuts_id` to assign rows.
+
+The included `temporal` splitter requires `year` metadata. It trains on rows
+before `test_year` and tests on rows from `test_year` onward. For example,
+`test_year: 2024` trains on 2022--2023 and tests on 2024--2025. Select it with:
+
+```bash
+uv run python scripts/train.py split=temporal model=<model-name>
+```
+
+This is the POC split: it has no validation partition because the POC does not
+perform hyperparameter tuning. Add validation support before tuning models.
+
+Override its boundary for one run without editing the configuration:
+
+```bash
+uv run python scripts/train.py split=temporal split.test_year=2024 model=<model-name>
+```
+
+### Add A Model
+
+Add `configs/modeling/model/<name>.yaml`. For a library model that has a
+scikit-learn-style interface, target the library class directly:
+
+```yaml
+_target_: package.ModelClass
+
+# Constructor parameters passed by Hydra.
+parameter_name: value
+```
+
+The constructed model must implement:
 
 ```python
-import hydra
-from omegaconf import DictConfig
-
-
-@hydra.main(version_base=None, config_path="../../configs", config_name="config")
-def main(cfg: DictConfig) -> None:
-    print(cfg)
-
-
-if __name__ == "__main__":
-    main()
+model.fit(features, target)
+model.predict(features)
 ```
 
-## Running And Overriding
-
-After creating the entry point, run the defaults with:
+`model=xgboost` is the current POC baseline. It predicts raw case counts with
+the `reg:squarederror` objective and otherwise uses XGBoost's library defaults.
+Those defaults are not adapted to this dataset; they are kept as a reproducible
+baseline until a future validation strategy supports hyperparameter tuning.
+Run the weighted yearly POC with:
 
 ```bash
-uv run python -m zoonotic_risk_prediction.train
+uv run python scripts/train.py experiment=xgboost_yearly_poc
 ```
 
-Override a scalar value for one run:
+If `training.weighting.enabled=true`, it must also accept:
+
+```python
+model.fit(features, target, sample_weight=weights)
+```
+
+Create a small adapter under `src/zoonotic_risk_prediction/modeling/` when a
+model library does not match this interface, then use the adapter's import path
+as `_target_`.
+
+### Training Settings
+
+`configs/modeling/training/default.yaml` contains model-independent options.
+The current option controls logarithmic count-based training weights:
+
+```yaml
+weighting:
+  enabled: false
+  alpha: 1.0
+```
+
+When enabled, the pipeline calculates:
+
+```text
+weight = 1 + alpha * log(1 + training target)
+```
+
+Override settings without modifying a YAML file:
 
 ```bash
-uv run python -m zoonotic_risk_prediction.train training.max_epochs=100
+uv run python scripts/train.py split=<split-name> model=<model-name> training.weighting.enabled=true training.weighting.alpha=1.0
 ```
 
-Select a configuration-group variant:
+### Add An Experiment
+
+An experiment records a named combination of configuration choices. Add
+`configs/modeling/experiment/<name>.yaml`:
+
+```yaml
+# @package _global_
+defaults:
+  - override /data: yearly_poc
+  - override /split: temporal
+  - override /model: xgboost
+  - _self_
+
+training:
+  weighting:
+    enabled: true
+    alpha: 1.0
+```
+
+Run it with:
 
 ```bash
-uv run python -m zoonotic_risk_prediction.train model=random_forest
+uv run python scripts/train.py experiment=<name>
 ```
 
-Select a named experiment once one exists:
+The generic pipeline currently saves the model, ordered feature names and
+row-level predictions. Evaluation metrics are intentionally deferred; use the
+saved prediction Parquet to develop metric definitions separately.
+
+## Preprocessing
+
+### Yearly POC
+
+The open-source-target POC uses annual ECDC targets for 2022–2025 and averages
+available monthly feature values within each target year:
 
 ```bash
-uv run python -m zoonotic_risk_prediction.train experiment=baseline
+uv run python scripts/preprocess_yearly_poc.py
 ```
-
-Hydra creates a run directory under `outputs/` by default. This repository
-ignores generated output contents, so run artifacts do not enter version
-control. A `hydra/` config group is intentionally not included yet: add one
-only when custom run directories, launchers, sweepers, or other Hydra-specific
-settings are needed.

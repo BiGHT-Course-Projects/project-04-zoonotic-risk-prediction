@@ -1,0 +1,3 @@
+weighting:
+  enabled: false
+  alpha: 1.0

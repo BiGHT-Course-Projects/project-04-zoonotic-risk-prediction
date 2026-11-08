@@ -36,28 +36,13 @@ Run the standalone map interface from the repository root:
 
 Open <http://127.0.0.1:4173/>. The interface uses real NUTS 2021 borders and clearly labeled synthetic risk values. See [the frontend guide](frontend/README.md) for features, data sources, and implementation details.
 
-## Run the Smoke Pipeline
-
-The current smoke pipeline checks that the project can load data, make a simple prediction, and save an output file. It uses the fictional dataset in `data/dummy_data.csv`.
-
-## How to Test
-
-Run the smoke pipeline from the repository root:
-
-```bash
-uv run python scripts/run_smoke_pipeline.py
-```
-
-Check that `outputs/predictions.csv` has been created and contains the dummy predictions.
-
-The data are fictional. The model simply copies the current week's human case count as the prediction for the next week.
-
 ## Data
 
-The current smoke pipeline uses fictional data stored in `data/dummy_data.csv`.
-This dataset is included so every contributor can run the same example.
+The project uses locally stored raw and reference data. Details on required
+sources, preprocessing, licensing, and provenance are available in:
 
-Information about future data sources, licensing, and provenance is available in:
+For the real-data download, folder layout, and yearly preprocessing instructions, see
+[`data/README.md`](data/README.md). Dataset sources and licensing are documented in:
 
 - [`data/README.md`](data/README.md)
 - [`data/data-provenance.md`](data/data-provenance.md)
@@ -65,9 +50,9 @@ Information about future data sources, licensing, and provenance is available in
 
 ## Current Limitations
 
-- The current dataset is fictional and is only used to verify that the pipeline runs.
-- The baseline model copies the current week's human case count as the next week's prediction.
-- The model has not yet been evaluated with real-world data.
+- The current yearly proof of concept combines annual targets with same-year
+  feature summaries, which is not a prospective forecasting design.
+- The monthly target workflow is pending provider data.
 - The system is not intended for clinical decision-making or to replace official surveillance systems.
 
 

@@ -1,11 +1,79 @@
 # Data
 
-Explain in this file:
+Raw datasets and locally derived data are not committed to Git. The
+stable paths are defined in `src/zoonotic_risk_prediction/paths.py`.
 
-- what data the project needs;
-- where it comes from;
-- whether it is public or restricted;
-- how to download or generate a small sample;
-- what should not be committed.
+## Download and place the data
 
-Do not commit large datasets unless staff explicitly approves it.
+Download the complete `data` folder from the
+[shared Google Drive](https://drive.google.com/drive/folders/1SYI5jADU5gGT13S-1DZ5K5SZOdUq2bZ1).
+Extract the ZIP produced by Google Drive and place its `data` folder directly
+inside the repository root, alongside `src`, `scripts`, and `configs`. Merge
+it with the existing `data` directory, preserving this README and the other
+tracked documentation. Avoid an extra nesting level such as `data/data/`.
+
+The shared Drive currently has this structure:
+
+```text
+data/
+├── preprocessed/
+│   └── features_yearly_poc_2022-2025_all.parquet
+├── raw/
+│   ├── human_yearly/
+│   │   ├── data-2022.csv
+│   │   ├── data-2023.csv
+│   │   ├── data-2024.csv
+│   │   └── data-2025.csv
+│   ├── regional_demographic/
+│   │   ├── estat_demo_r_d3dens.tsv.gz
+│   │   ├── estat_demo_r_population.tsv.gz
+│   │   ├── estat_nama_10r_3gdp.tsv.gz
+│   │   └── NUTS2021.numbers
+│   ├── era5_monthly_europe.zip
+│   ├── GBIF_datasets.zip
+│   └── WNV_Host_Prevalence.xlsx.zip
+└── reference/
+    ├── nuts_3_correspondance/
+    │   ├── n3_cm_v2006_v2021.csv
+    │   ├── n3_cm_v2010_v2021.csv
+    │   ├── n3_cm_v2013_v2021.csv
+    │   └── n3_cm_v2016_v2021.csv
+    ├── nuts_versions/
+    │   ├── NUTS_RG_01M_2021_4326_LEVL_3.geojson
+    │   ├── NUTS_RG_01M_2024_4326_LEVL_3.geojson
+    │   ├── NUTS_RG_20M_2006_4326_LEVL_3.geojson
+    │   ├── NUTS_RG_20M_2010_4326_LEVL_3.geojson
+    │   ├── NUTS_RG_20M_2013_4326_LEVL_3.geojson
+    │   ├── NUTS_RG_20M_2016_4326_LEVL_3.geojson
+    │   ├── NUTS_RG_20M_2021_4326_LEVL_3.geojson
+    │   └── NUTS_RG_20M_2024_4326_LEVL_3.geojson
+    └── sea_mask/
+        └── era5_land_sea_mask.nc
+```
+
+The dataset ZIPs inside the Drive download must also be extracted:
+
+- Extract `GBIF_datasets.zip` into `data/raw/GBIF_datasets/`, with the bird and mosquito files directly inside it.
+- Extract `era5_monthly_europe.zip` and put `era5_monthly_europe.nc` in `data/raw/environment/`.
+- Extract `WNV_Host_Prevalence.xlsx.zip` so the workbook is at `data/raw/WNV_Host_Prevalence.xlsx`.
+
+Avoid extra nested folders. Keep the demographic `.tsv.gz` files compressed;
+the preprocessing code reads them directly. Generated feature outputs go in
+`data/preprocessed/`.
+
+The historical 20M boundaries are needed because demographic features use
+preceding years. The temporal exploration notebook also uses the 2006 and
+2010 editions.
+
+The downloaded Parquet can be used directly.
+If you want to rebuild remove the file and run this:
+
+```bash
+uv run python scripts/preprocess_yearly_poc.py
+```
+
+## Provenance and License
+
+See [data-provenance.md](data-provenance.md) for dataset sources and processing
+details, and [DATASET_LICENSE.md](DATASET_LICENSE.md) for licensing and usage
+conditions.

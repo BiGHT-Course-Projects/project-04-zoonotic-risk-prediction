@@ -1,7 +1,9 @@
 from functools import lru_cache
 from math import cos, radians
+from pathlib import Path
 from typing import Any
 
+import geopandas as gpd
 import numpy as np
 import pandas as pd
 import polars as pl
@@ -12,16 +14,48 @@ from shapely import transform as shapely_transform
 from shapely.geometry import Point, box
 from shapely.strtree import STRtree
 
-from zoonotic_risk_prediction.paths import NUTS3_PATH, NUTS_CONVERSION_MATRIX_DIR
+from zoonotic_risk_prediction.paths import (
+    NUTS3_PATH,
+    NUTS_CONVERSION_MATRIX_DIR,
+    NUTS_VERSIONS_DIR,
+)
 
-# Load the boundaries once when this module is imported.
-finder = NUTSfinder(str(NUTS3_PATH), min_level=3, max_level=3)
 
-# These spatial indexes are built once when the module is imported. They keep
-# the 5 km coastal fallback fast even when many bird locations are processed.
-_region_geometries = [region.geom for region in finder.regions]
-_region_ids = [region.id for region in finder.regions]
-_region_tree = STRtree(_region_geometries)
+def _load_nuts3_regions(
+    edition: int | None = None, *, reference_dir: Path = NUTS_VERSIONS_DIR
+) -> gpd.GeoDataFrame:
+    """Read the geometries and attributes from the default 2021 boundaries or a named 20M edition."""
+    path = (
+        NUTS3_PATH
+        if edition is None
+        else reference_dir / f"NUTS_RG_20M_{edition}_4326_LEVL_3.geojson"
+    )
+    if not path.exists():
+        raise FileNotFoundError(path)
+    return gpd.read_file(path)
+
+
+@lru_cache(maxsize=8)
+def _load_nuts3_ids(
+    edition: int | None = None, *, reference_dir: Path = NUTS_VERSIONS_DIR
+) -> tuple[str, ...]:
+    """Return sorted IDs from the default 2021 boundaries or a named 20M edition."""
+    regions = _load_nuts3_regions(edition, reference_dir=reference_dir)
+    if {"LEVL_CODE", "NUTS_ID"}.issubset(regions.columns):
+        ids = regions.loc[regions["LEVL_CODE"] == 3, "NUTS_ID"].dropna()
+        valid_ids = ids[ids != ""].unique()
+        if len(valid_ids):
+            return tuple(sorted(valid_ids))
+    raise ValueError(f"NUTS3 reference contains no level-3 IDs for {edition or 2021}")
+
+
+@lru_cache(maxsize=1)
+def _spatial_index():
+    """Load boundaries only when a coordinate lookup is requested."""
+    finder = NUTSfinder(str(NUTS3_PATH), min_level=3, max_level=3)
+    geometries = [region.geom for region in finder.regions]
+    region_ids = [region.id for region in finder.regions]
+    return finder, geometries, region_ids, STRtree(geometries)
 
 
 def get_nuts3_id_from_coordinates(longitude, latitude):
@@ -35,6 +69,7 @@ def get_nuts3_id_from_coordinates(longitude, latitude):
     if not (-180 <= longitude <= 180 and -90 <= latitude <= 90):
         return None
 
+    finder, _, _, _ = _spatial_index()
     regions = finder.find(longitude, latitude)
     return regions[0].id if regions else None
 
@@ -125,7 +160,8 @@ def get_nuts3_id_within_distance(
         longitude + longitude_delta,
         latitude + latitude_delta,
     )
-    candidate_indices = _region_tree.query(search_area)
+    _, region_geometries, region_ids, region_tree = _spatial_index()
+    candidate_indices = region_tree.query(search_area)
     if len(candidate_indices) == 0:
         return None, None
 
@@ -149,11 +185,11 @@ def get_nuts3_id_within_distance(
     nearest_distance_km = None
     for index in candidate_indices:
         projected_region = shapely_transform(
-            _region_geometries[index], project_coordinates
+            region_geometries[index], project_coordinates
         )
         distance_km = projected_region.distance(projected_point) / 1000
         if nearest_distance_km is None or distance_km < nearest_distance_km:
-            nearest_id = _region_ids[index]
+            nearest_id = region_ids[index]
             nearest_distance_km = distance_km
 
     if nearest_distance_km is None or nearest_distance_km > max_distance_km:
@@ -162,16 +198,17 @@ def get_nuts3_id_within_distance(
     return nearest_id, nearest_distance_km
 
 
-def convert_and_aggregate_month(
-    month_df: pl.DataFrame,
+def convert_and_aggregate_to_2021(
+    period_df: pl.DataFrame,
     source_version: int,
     is_rate: bool,
     weight: str = "pop18",
 ) -> pl.DataFrame:
-    """Convert and aggregate one month's data to NUTS 2021 regions.
+    """Convert and aggregate one period's data to NUTS 2021 regions.
 
     Args:
-        month_df: Polars DataFrame containing data for one month. The data frame must contain `nuts3_id` and `values` columns.
+        period_df: Non-empty Polars DataFrame for one period, such as one month
+            or one year. It must contain `nuts3_id` and non-null `values` columns.
         source_version: NUTS edition used by the input region codes (2006, 2010, 2013, 2016, 2021).
         is_rate: Whether `values` represents rates rather than counts.
         weight: weight column used to allocate counts or weight rates.
@@ -186,7 +223,7 @@ def convert_and_aggregate_month(
     """
     converted_rows = []
 
-    for row in month_df.iter_rows(named=True):
+    for row in period_df.iter_rows(named=True):
         mappings = convert_row_to_2021_nuts_version(
             row["nuts3_id"],
             row["values"],

@@ -1,8 +1,0 @@
-defaults:
-  - data: default
-  - model: default
-  - training: default
-  - optional experiment: null
-  - _self_
-
-output_dir: outputs

@@ -13,9 +13,3 @@ defaults:
 training:
   max_epochs: 100
 ```
-
-Run an experiment with:
-
-```bash
-uv run python -m zoonotic_risk_prediction.train experiment=baseline
-```

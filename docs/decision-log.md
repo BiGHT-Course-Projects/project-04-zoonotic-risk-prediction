@@ -1,10 +1,10 @@
-### 2026-09-25
+### 2026-09-21
 
-- **Decision:** Focus the prototype on West Nile fever.
-- **Context:** After reviewing possible zoonotic diseases, the team needed to select one disease for the prototype.
-- **Options considered:** Support multiple zoonotic diseases; focus on one disease; postpone the selection.
-- **Rationale:** West Nile fever gives the project a clear and achievable scope. It is also highly relevant to the WHO’s public-health priorities.
-- **Impact / follow-up:** Data exploration, modelling, and evaluation will initially focus on West Nile fever. Other diseases can be considered as future extensions.
+- **Decision:** Establish the repository architecture and assign project responsibilities.
+- **Context:** The team needed a shared structure and clear responsibilities before starting development.
+- **Options considered:** Start development without a defined structure; keep all responsibilities fully shared; create a project structure and assign leads.
+- **Rationale:** A clear architecture and task ownership reduce duplicated work and improve collaboration.
+- **Impact / follow-up:** Use the `src/`, `data/`, `configs/`, `outputs/`, `tests/`, and `docs/` folders. Alexis leads data preparation, Luca leads modelling, and Tanguy leads the interface, while everyone contributes across tasks.
 
 ---
 
@@ -18,17 +18,17 @@
 
 ---
 
-### 2026-09-21
+### 2026-09-25
 
-- **Decision:** Establish the repository architecture and assign project responsibilities.
-- **Context:** The team needed a shared structure and clear responsibilities before starting development.
-- **Options considered:** Start development without a defined structure; keep all responsibilities fully shared; create a project structure and assign leads.
-- **Rationale:** A clear architecture and task ownership reduce duplicated work and improve collaboration.
-- **Impact / follow-up:** Use the `src/`, `data/`, `configs/`, `outputs/`, `tests/`, and `docs/` folders. Alexis leads data preparation, Luca leads modelling, and Tanguy leads the interface, while everyone contributes across tasks.
+- **Decision:** Focus the prototype on West Nile fever.
+- **Context:** After reviewing possible zoonotic diseases, the team needed to select one disease for the prototype.
+- **Options considered:** Support multiple zoonotic diseases; focus on one disease; postpone the selection.
+- **Rationale:** West Nile fever gives the project a clear and achievable scope. It is also highly relevant to the WHO’s public-health priorities.
+- **Impact / follow-up:** Data exploration, modelling, and evaluation will initially focus on West Nile fever. Other diseases can be considered as future extensions.
 
 ---
 
-### 2026-10-2
+### 2026-10-02
 
 - **Decision:** This log is to complete and explain decisions that were not clear enough in our millestone 1 submission:
 1. Data exploration, dataset selection, and preprocessing
@@ -68,7 +68,7 @@ In fact, our Milestone 1 explicitly listed “Causal explanations” as a non-go
 
 ---
 
-### 2026-10-2
+### 2026-10-02
 
 - **Decision:**
 We have decided to adapt our plan to the already existing reasearch.
@@ -145,3 +145,63 @@ We will thus put a great effort in making our predictions performant but also ac
 - **Options considered:** Wait for the requested data or proceed with the available annual counts.
 - **Rationale:** Allow pipeline development and preliminary modelling to proceed with a limited dataset.
 - **Impact / follow-up:** This is a temporary, imperfect solution. Annual aggregation and limited historical coverage constrain analysis, and treating absent records as zero may introduce bias. Revisit the targets and these assumptions when the requested ECDC data become available.
+
+---
+
+### 2026-11-05
+
+- **Decision:** Use annual features from the same year as the case counts for the initial POC.
+- **Context:** We initially planned to predict monthly cases using lagged features. However, the available public ECDC targets contain annual regional counts.
+- **Options considered:** Use previous-year features, use current-year features or wait for monthly targets.
+- **Rationale:** We initially planned to lag monthly features to avoid using "future" information. At an annual scale, however, the previous year’s environmental conditions may be less relevant to cases in the target year. For this POC, we therefore use current-year features, acknowledging the resulting leakage if interpreted as forecasting.
+- **Impact / follow-up:** Aggregate monthly features annually without applying a lag for the POC.
+
+---
+
+### 2026-11-05
+
+- **Decision:** Use a temporal train/test split without a separate validation set for the POC.
+- **Context:** Evaluation should reflect performance on future years. Only four years of data are available for the moment, and no hyperparameter tuning is planned for XGBoost or negative-binomial regression.
+- **Options considered:** Random splitting; temporal splitting with or without a validation set.
+- **Rationale:** A temporal split matches the intended prediction setting. Without hyperparameter tuning, keeping all earlier years for training makes better use of the limited data.
+- **Impact / follow-up:** Train on 2022–2024 and test on 2025. Do not use test results to tune model settings. Introduce temporal validation when tuning is added.
+
+---
+
+### 2026-11-07
+
+- **Decision:** Make missing-feature handling model-specific.
+- **Context:** The current negative-binomial implementation requires complete, finite features, while XGBoost supports missing feature values well.
+- **Options considered:** Remove incomplete rows for all models or impute missing values.
+- **Rationale:** Preserving missing values in the shared dataset avoids discarding observations unnecessarily. However, filtering rows may change which regions are represented.
+- **Impact / follow-up:** Drop rows with incomplete features for negative-binomial regression and retain them for XGBoost.
+
+---
+
+### 2026-11-07
+
+- **Decision:** Use negative-binomial regression to predict case counts.
+- **Context:** Human WNV case counts vary widely across regions and years, motivating a model that can accommodate overdispersion.
+- **Options considered:** Poisson regression, negative-binomial regression.
+- **Rationale:** Poisson regression assumes equal conditional mean and variance, which may be too restrictive. Negative-binomial regression allows greater variations, making it a useful choice for epidemic case counts.
+- **Impact / follow-up:** Implement NB2 regression using statsmodels.
+
+---
+
+### 2026-11-07
+
+- **Decision:** Use XGBoost as a second model to predict human case counts.
+- **Context:** Relationships between environmental, demographic, animal features, and human cases may be complex and nonlinear.
+- **Options considered:** XGBoost, LightGBM, CatBoost.
+- **Rationale:** XGBoost can capture nonlinear patterns and interactions between features. It also supports missing feature values, allowing us to retain more regions without imputation.
+- **Impact / follow-up:** Compare XGBoost with negative-binomial regression and simple baselines on the same test regions.
+
+---
+
+### 2026-11-08
+
+- **Decision:** Connect the UI directly to the Parquet files generated by our models. Users can select a training run and view training predictions, test predictions, and observed data.
+- **Context:** The UI previously displayed mock results from a CSV file.
+- **Options considered:** Convert the model outputs to CSV or read the Parquet files through a Python server before displaying their contents in the web app.
+- **Rationale:** Reading Parquet through a Python server requires more setup but makes the UI easier to use and avoids maintaining duplicate prediction files.
+- **Impact / follow-up:** Run the UI through the Python server and retain clear labels distinguishing training predictions, test predictions, and observed data.

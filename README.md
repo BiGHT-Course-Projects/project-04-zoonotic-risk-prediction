@@ -31,7 +31,8 @@ The `pre-commit install --install-hooks` command needs to be run once for each c
 The project uses locally stored raw and reference data. Details on required
 sources, preprocessing, licensing, and provenance are available in:
 
-Information about future data sources, licensing, and provenance is available in:
+For the real-data download, folder layout, and yearly preprocessing instructions, see
+[`data/README.md`](data/README.md). Dataset sources and licensing are documented in:
 
 - [`data/README.md`](data/README.md)
 - [`data/data-provenance.md`](data/data-provenance.md)

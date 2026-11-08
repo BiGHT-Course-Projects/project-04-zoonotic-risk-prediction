@@ -31,10 +31,10 @@ The `pre-commit install --install-hooks` command needs to be run once for each c
 Run the standalone map interface from the repository root:
 
 ```bash
-.venv/bin/python -m http.server 4173 --bind 127.0.0.1 --directory frontend
+.venv/bin/python scripts/serve_ui.py
 ```
 
-Open <http://127.0.0.1:4173/>. The interface uses real NUTS 2021 borders and clearly labeled synthetic risk values. See [the frontend guide](frontend/README.md) for features, data sources, and implementation details.
+Open <http://127.0.0.1:4173/>. The interface uses real NUTS 2021 borders and predictions read directly from training runs. See [the frontend guide](frontend/README.md) for features, data sources, and implementation details.
 
 ## Data
 

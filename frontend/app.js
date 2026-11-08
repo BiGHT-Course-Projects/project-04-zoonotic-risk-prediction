@@ -29,13 +29,14 @@ const escapeHTML = (value) =>
 const formatNumber = new Intl.NumberFormat("en-GB");
 // Default focus: central and southern Europe, matching the review view.
 const INITIAL_VIEW = { x: -150, y: -790, w: 610, h: 390 };
-const state = { year: 2025, historical: {}, output: {}, lastDataYear: 2025 };
-const isPrediction = () => state.year > state.lastDataYear;
+const state = { year: 2025, historical: {}, output: {}, mode: "data", metric: "cases", model: "" };
+const isPrediction = () => state.mode === "prediction";
+const metricValue = (region) => isPrediction() ? state.metric === "risk" ? region.score : region.output?.predicted_cases : region.count;
 const mapSvg = $("#raw-boundary-map");
 let mapPointer = null;
 const mapState = { regions: [], selected: null, manualSelection: false, view: { ...INITIAL_VIEW } };
 
-// Prediction scores come from outputs/mock_output.csv.
+// Prediction values come only from the selected training run.
 // Map values and labels
 function classify(score) {
   return score < 0.35 ? "low" : score < 0.64 ? "moderate" : "high";
@@ -74,16 +75,16 @@ function geometryPath(geometry) {
     .join("");
 }
 
-const CASE_BINS = [
-  ["zero", "0"], ["few", "1–5"], ["some", "6–20"], ["many", "21–50"], ["most", ">50"], ["missing", "No data"],
-];
 function caseLevel(count) {
   return count == null ? "missing" : count === 0 ? "zero" : count <= 5 ? "few" : count <= 20 ? "some" : count <= 50 ? "many" : "most";
 }
 function valueLabel(region) {
-  return isPrediction()
-    ? region.score == null ? "No demo value" : `${levelName(region.level)} demo risk · ${region.score.toFixed(2)}`
-    : region.count == null ? "No reported data" : `${formatNumber.format(region.count)} reported human ${region.count === 1 ? "case" : "cases"}`;
+  const value = metricValue(region);
+  if (value == null) return "No data";
+  if (!isPrediction()) return `${formatNumber.format(value)} reported human cases`;
+  const partition = region.output?.partition;
+  const suffix = partition ? ` · ${partition} partition` : "";
+  return state.metric === "risk" ? `${levelName(region.level)} risk · ${value.toFixed(2)}${suffix}` : `${formatNumber.format(value)} expected cases${suffix}`;
 }
 function updateStatus() {
   const selected = mapState.selected;
@@ -96,23 +97,32 @@ function refreshMap() {
   const prediction = isPrediction();
   document.body.classList.toggle("prediction-mode", prediction);
   $("#mode-label").textContent = prediction ? "PREDICTION MODE" : "DATA MODE";
-  $("#mode-description").innerHTML = prediction
-    ? `<strong>How the model works</strong><p>The planned boosting model combines animal observations, population density, past human cases, and weather to estimate regional West Nile fever risk and the number of human cases.</p><small>The predictions shown here are synthetic demos. The model is not connected yet.</small>`
-    : `<strong>Where the data comes from</strong><p>Annual human West Nile virus case counts from ECDC, the European Centre for Disease Prevention and Control, for 2022–2025.</p><small>Prepared by the project preprocessing pipeline, which maps GAUL codes to NUTS3 and fills missing counts with zero.</small><a href="https://www.ecdc.europa.eu/en/west-nile-fever/surveillance-and-disease-data/historical" target="_blank" rel="noopener noreferrer">ECDC historical surveillance ↗</a>`;
-  $("#data-caption").textContent = prediction ? "Demo prediction · Synthetic risk and case counts" : "ECDC human cases · Preprocessing fills missing counts with zero";
-  const bins = prediction ? [["low", "Low"], ["moderate", "Moderate"], ["high", "High"]] : CASE_BINS;
-  $("#map-legend").innerHTML = `<span class="legend-caption">${prediction ? "DEMO RISK" : "HUMAN CASES"}</span>` + bins.map(([level, label]) => `<span class="legend-filter ${level}"><span></span>${label}</span>`).join("");
+  $("#mode-description").textContent = prediction ? "Model predictions from the selected training run. Train and test partitions are identified in region details." : "Observed targets used in the selected training run.";
+  $("#data-caption").textContent = `${state.model} · ${prediction ? "Model predictions" : "Observed targets"} · ${yearPartitionLabel(state.year)}`;
+  $("#prediction-metrics").hidden = !prediction;
+  const yearRows = Object.values(state.output[state.year] || {});
+  for (const [metric, column] of [["risk", "risk_score"], ["cases", "predicted_cases"]]) {
+    const button = $(`#metric-${metric}`);
+    button.disabled = !yearRows.some(row => row[column] != null);
+    button.title = button.disabled ? "Not available in this training run for this year" : "";
+    button.setAttribute("aria-pressed", String(state.metric === metric));
+  }
+  if ($(`#metric-${state.metric}`).disabled) state.metric = !$("#metric-cases").disabled ? "cases" : "risk";
+  for (const metric of ["risk", "cases"]) $(`#metric-${metric}`).setAttribute("aria-pressed", String(state.metric === metric));
+  const risk = prediction && state.metric === "risk";
+  const bins = risk ? [["low", "Low <0.35"], ["moderate", "Moderate 0.35–<0.64"], ["high", "High ≥0.64"], ["missing", "No data"]] : [["zero", "0"], ["few", ">0–5"], ["some", ">5–20"], ["many", ">20–50"], ["most", ">50"], ["missing", "No data"]];
+  $("#map-legend").innerHTML = `<span class="legend-caption">${risk ? "RISK SCORE" : prediction ? "EXPECTED CASES" : "HUMAN CASES"}</span>` + bins.map(([level, label]) => `<span class="legend-filter ${level}"><span></span>${label}</span>`).join("");
   mapState.regions.forEach((region) => {
     region.count = state.historical[state.year]?.[region.id] ?? null;
     region.output = state.output[state.year]?.[region.id] ?? null;
     region.score = prediction ? region.output?.risk_score ?? null : null;
-    region.level = prediction ? region.score == null ? "missing" : classify(region.score) : caseLevel(region.count);
+    region.level = risk ? region.score == null ? "missing" : classify(region.score) : caseLevel(metricValue(region));
 
     region.element.setAttribute("aria-label", `${region.name}, ${region.id}, ${state.year}, ${valueLabel(region)}`);
   });
   // Follow the year's highest value until the user explicitly chooses a region.
   if (!mapState.manualSelection) {
-    const metric = (region) => (prediction ? region.score : region.count) ?? -Infinity;
+    const metric = (region) => metricValue(region) ?? -Infinity;
     mapState.selected = mapState.regions.reduce((best, region) =>
       !best || metric(region) > metric(best) ? region : best, null);
   }
@@ -124,9 +134,49 @@ function refreshMap() {
   renderRegionPanel();
 }
 $("#year-select").addEventListener("change", (event) => {
-  state.year = Number(event.target.value);
+  const [year, mode] = event.target.value.split(":");
+  state.year = Number(year);
+  state.mode = mode;
   refreshMap();
 });
+
+function partitionLabel(partition) {
+  return ({train: "Training", test: "Test", validation: "Validation"})[partition] || partition || "Unspecified";
+}
+function yearPartitionLabel(year) {
+  const partitions = [...new Set(Object.values(state.output[year] || {}).map(row => row.partition).filter(Boolean))];
+  return partitions.length ? partitions.map(partitionLabel).join(" / ") : "Unspecified partition";
+}
+function updateYearOptions() {
+  const years = [...new Set([...Object.keys(state.historical), ...Object.keys(state.output)])].map(Number).sort((a, b) => a - b);
+  const options = [];
+  for (const year of years) {
+    const partition = yearPartitionLabel(year);
+    if (Object.keys(state.historical[year] || {}).length) options.push({value: `${year}:data`, year, mode: "data", label: `${year} – Data (${partition})`});
+    if (Object.values(state.output[year] || {}).some(row => row.risk_score != null || row.predicted_cases != null)) options.push({value: `${year}:prediction`, year, mode: "prediction", label: `${year} – Prediction (${partition})`});
+  }
+  let selected = options.find(option => option.year === state.year && option.mode === state.mode);
+  selected ??= options.filter(option => option.mode === "data").at(-1) || options.at(-1);
+  if (selected) { state.year = selected.year; state.mode = selected.mode; }
+  $("#year-select").innerHTML = options.length ? options.map(option => `<option value="${option.value}">${escapeHTML(option.label)}</option>`).join("") : '<option>No available years</option>';
+  $("#year-select").value = selected?.value || "";
+  $("#year-select").disabled = !options.length;
+}
+async function selectTrainingRun(id) {
+  const data = await loadTrainingRun(id);
+  Object.assign(state, data);
+  $("#model-label").textContent = `Model: ${data.model}`;
+  updateYearOptions();
+}
+$("#run-select").addEventListener("change", async (event) => {
+  const select = event.target;
+  const previous = select.dataset.loaded;
+  select.disabled = true;
+  try { await selectTrainingRun(select.value); select.dataset.loaded = select.value; refreshMap(); }
+  catch (error) { if (previous) select.value = previous; $("#raw-map-status").textContent = error.message; }
+  finally { select.disabled = false; }
+});
+for (const metric of ["risk", "cases"]) $(`#metric-${metric}`).addEventListener("click", () => { state.metric = metric; refreshMap(); });
 
 // Map navigation
 function applyMapView() {
@@ -163,13 +213,13 @@ function renderRegionPanel() {
   if (!region) return;
   const prediction = isPrediction();
   // Rank only regions with a value; equal values share the same rank.
-  const rankingValue = (item) => prediction ? item.score : item.count;
+  const rankingValue = metricValue;
   const rankedRegions = mapState.regions.filter((item) => rankingValue(item) != null);
   const selectedValue = rankingValue(region);
   const rank = selectedValue == null ? null : 1 + rankedRegions.filter((item) => rankingValue(item) > selectedValue).length;
   const ranking = rank == null
     ? '<div class="region-rank missing"><span>Unranked · No data</span></div>'
-    : `<div class="region-rank ${region.level}"><strong>${formatNumber.format(rank)} <span>/ ${formatNumber.format(rankedRegions.length)}</span></strong><small>${prediction ? "Highest demo risk" : "Highest reported cases"} · ${state.year}</small></div>`;
+    : `<div class="region-rank ${region.level}"><strong>${formatNumber.format(rank)} <span>/ ${formatNumber.format(rankedRegions.length)}</span></strong><small>${prediction ? state.metric === "risk" ? "Highest risk" : "Highest expected cases" : "Highest reported cases"} · ${state.year}</small></div>`;
   const count = prediction ? region.output?.predicted_cases ?? null : region.count;
   const caseCount = count == null ? "No data" : formatNumber.format(count);
   const features = REGION_FEATURES.map((feature) => {
@@ -179,12 +229,11 @@ function renderRegionPanel() {
   }).join("");
   $("#region-panel-content").innerHTML = `
     <h2 id="region-panel-title">${escapeHTML(region.name)}</h2>
-    <p class="region-panel-meta">${escapeHTML(region.id)} · ${escapeHTML(region.countryName)} · ${state.year}</p>
+    <p class="region-panel-meta">${escapeHTML(region.id)} · ${escapeHTML(region.countryName)} · ${state.year} · ${escapeHTML(partitionLabel(region.output?.partition))}</p>
     ${ranking}
-    <div class="region-case-count"><span>${prediction ? "Predicted human cases" : "Reported human cases"}</span><strong>${caseCount}</strong><small>${prediction ? count == null ? "No predicted count for this region and year" : "Synthetic demo · annual case count" : region.count == null ? "No reported count for this region and year" : "ECDC · annual count"}</small></div>
-    ${prediction ? `<div class="region-prediction"><span>Demo prediction</span><strong>${escapeHTML(valueLabel(region))}</strong></div>` : ""}
-    <div class="region-features-heading">REGION FEATURES</div>
-    <dl class="region-features">${features}</dl>`;
+    <div class="region-case-count"><span>${prediction ? "Predicted human cases" : "Reported human cases"}</span><strong>${caseCount}</strong><small>${prediction ? count == null ? "No predicted count for this region and year" : `Model estimate · ${escapeHTML(region.output?.partition || "prediction")} partition` : region.count == null ? "No reported count for this region and year" : "Observed training target · annual count"}</small></div>
+    ${prediction && state.metric === "risk" ? `<div class="region-prediction"><span>Predicted risk</span><strong>${escapeHTML(valueLabel(region))}</strong></div>` : ""}
+    ${features ? `<div class="region-features-heading">REGION FEATURES</div><dl class="region-features">${features}</dl>` : ""}`;
 }
 function resetRegionSelection() {
   mapState.manualSelection = false;
@@ -365,21 +414,30 @@ $("#raw-reset-view").onclick = () => {
   applyMapView();
 };
 
-// Load CSVs and boundaries, then enable the interface
+// Yield between geometry batches so progress can paint and the page stays responsive.
+const paintLoading = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+async function showLoading(value, message) {
+  $("#startup-progress").value = value;
+  $("#startup-message").textContent = message;
+  await paintLoading();
+}
+
+// Load training data and boundaries, then reveal the interface.
 async function loadMap() {
   const loading = $("#raw-map-loading");
   const status = $("#raw-map-status");
   try {
 
-    state.output = await loadModelOutput();
-    state.historical = await loadHistoricalCases();
-    const years = Object.keys(state.historical).map(Number).sort((a, b) => a - b);
-    state.lastDataYear = Math.max(...years);
-    state.year = state.lastDataYear;
-    const select = $("#year-select");
-    select.innerHTML = `<optgroup label="Reported data">${years.map((year) => `<option value="${year}">${year} · Data</option>`).join("")}</optgroup><optgroup label="Demo predictions">${[1, 2].map((ahead) => `<option value="${state.lastDataYear + ahead}">${state.lastDataYear + ahead} · Prediction +${ahead}y</option>`).join("")}</optgroup>`;
-    select.value = String(state.year);
-    const metadataResponse = await fetch("assets/map-data.json.gz");
+    await showLoading(5, "Finding available training runs…");
+    const { runs } = await fetchTrainingJSON("/api/runs");
+    if (!runs.length) throw new Error("No training runs found in outputs/train.");
+    $("#run-select").innerHTML = runs.map(id => `<option value="${escapeHTML(id)}">${escapeHTML(id)}</option>`).join("");
+    await showLoading(15, "Reading model predictions…");
+    await selectTrainingRun(runs[0]);
+    $("#run-select").disabled = false;
+    $("#run-select").dataset.loaded = runs[0];
+    await showLoading(30, "Loading region names…");
+    const metadataResponse = await fetch("assets/map-data.json.gz", { signal: AbortSignal.timeout(60000) });
     if (!metadataResponse.ok) throw new Error("Region data unavailable");
     const buffer = await metadataResponse.arrayBuffer();
     const bytes = new Uint8Array(buffer);
@@ -387,11 +445,15 @@ async function loadMap() {
       ? await new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream("gzip"))).json()
       : JSON.parse(new TextDecoder().decode(buffer));
     const metadata = new Map(regionData.regions.map((region) => [region.id, region]));
-    const response = await fetch("assets/NUTS_RG_01M_2021_4326_LEVL_3.geojson");
+    await showLoading(40, "Downloading detailed map boundaries…");
+    const response = await fetch("assets/NUTS_RG_01M_2021_4326_LEVL_3.geojson", { signal: AbortSignal.timeout(60000) });
     if (!response.ok) throw new Error(`Boundary data returned ${response.status}`);
     const data = await response.json();
     const fragment = document.createDocumentFragment();
+    let completed = 0;
+    await showLoading(55, "Drawing region boundaries…");
     for (const feature of data.features) {
+      if (completed++ % 20 === 0) await showLoading(55 + Math.round(35 * completed / data.features.length), `Drawing regions · ${completed} / ${data.features.length}`);
       const d = geometryPath(feature.geometry);
       if (!d) continue;
       const id = feature.properties.NUTS_ID;
@@ -416,16 +478,26 @@ async function loadMap() {
         score: null, level: null,
       });
     }
+    await showLoading(92, "Applying model values to the map…");
     $("#raw-boundary-map").append(fragment);
     refreshMap();
     $("#region-search-input").disabled = false;
     loading.hidden = true;
-    select.disabled = false;
+    updateYearOptions();
+    await showLoading(100, "Your map is ready");
+    $("#main").inert = false;
+    $("#main").setAttribute("aria-busy", "false");
+    $("#startup-screen").hidden = true;
   } catch (error) {
     console.error("Could not load boundaries:", error);
     loading.innerHTML =
       `<strong>The map could not be loaded.</strong><span>${escapeHTML(error.message)}</span>`;
-    status.textContent = "Official source unavailable";
+    status.textContent = "Map unavailable";
+    $("#startup-title").textContent = "The map could not load";
+    $("#startup-message").textContent = error.name === "TimeoutError" ? "The request took too long. Check that the Python server is running, then try again." : error.message;
+    $("#startup-progress").hidden = true;
+    $("#startup-hint").textContent = "Start the map with: uv run python scripts/serve_ui.py";
+    $("#startup-retry").hidden = false;
   }
 }
 

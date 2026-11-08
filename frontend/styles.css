@@ -1342,3 +1342,25 @@ main.map-only {
 .region-search-results strong, .region-search-results small { display: block; }
 .region-search-results small { margin-top: 4px; color: #a9bfce; }
 .region-search-results p { padding: 10px 12px; margin: 0; color: #a9bfce; font-size: 13px; }
+
+.training-control { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #a9bfce; }
+.training-control select { max-width: 240px; padding: 8px; background: #102333; color: #edf5fb; border: 1px solid #355066; border-radius: 6px; }
+.prediction-metrics { display: flex; gap: 4px; }
+.prediction-metrics[hidden] { display: none; }
+.prediction-metrics button { padding: 8px; background: #102333; color: #edf5fb; border: 1px solid #355066; border-radius: 6px; cursor: pointer; }
+.prediction-metrics button[aria-pressed="true"] { border-color: #62d4ec; background: #1a3549; }
+.prediction-metrics button:disabled { opacity: .4; cursor: not-allowed; }
+.map-topbar, .map-options { flex-wrap: wrap; gap: 12px; }
+
+.startup-screen { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: #080e19; }
+.startup-screen[hidden] { display: none; }
+.startup-card { width: min(440px, 100%); padding: 32px; border: 1px solid #2c4256; border-radius: 16px; background: #101d2b; box-shadow: 0 20px 80px #0005; }
+.startup-eyebrow { color: #62d4ec; font-size: 11px; letter-spacing: .15em; }
+.startup-card h2 { margin: 18px 0 12px; font-size: 24px; }
+.startup-card p { color: #c6d6e4; min-height: 38px; }
+.startup-card progress { display: block; width: 100%; height: 9px; margin: 20px 0; border: 0; border-radius: 8px; overflow: hidden; accent-color: #62d4ec; background: #263c4e; }
+.startup-card progress::-webkit-progress-bar { background: #263c4e; border-radius: 8px; }
+.startup-card progress::-webkit-progress-value { background: #62d4ec; border-radius: 8px; transition: width .2s; }
+.startup-card progress::-moz-progress-bar { background: #62d4ec; }
+.startup-card small { display: block; color: #a9bfce; line-height: 1.6; }
+.startup-card button { margin-top: 20px; padding: 10px 16px; border: 1px solid #62d4ec; border-radius: 7px; background: #1a3549; color: #edf5fb; cursor: pointer; }

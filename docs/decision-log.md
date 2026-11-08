@@ -156,3 +156,33 @@ We will thus put a great effort in making our predictions performant but also ac
 - **Options considered:** Convert the model outputs to CSV or read the Parquet files through a Python server before displaying their contents in the web app.
 - **Rationale:** Reading Parquet through a Python server requires more setup but makes the UI easier to use and avoids maintaining duplicate prediction files.
 - **Impact / follow-up:** Run the UI through the Python server and retain clear labels distinguishing training predictions, test predictions, and observed data.
+
+---
+
+### 2026-11-05
+
+- **Decision:** Use a temporal train/test split without a separate validation set for the POC.
+- **Context:** Evaluation should reflect performance on future years. Only four years of data are available for the moment, and no hyperparameter tuning is planned for XGBoost or negative-binomial regression.
+- **Options considered:** Random splitting; temporal splitting with or without a validation set.
+- **Rationale:** A temporal split matches the intended prediction setting. Without hyperparameter tuning, keeping all earlier years for training makes better use of the limited data.
+- **Impact / follow-up:** Train on 2022–2024 and test on 2025. Do not use test results to tune model settings. Introduce temporal validation when tuning is added.
+
+---
+
+### 2026-11-07
+
+- **Decision:** Make missing-feature handling model-specific.
+- **Context:** The current negative-binomial implementation requires complete, finite features, while XGBoost supports missing feature values well.
+- **Options considered:** Remove incomplete rows for all models or impute missing values.
+- **Rationale:** Preserving missing values in the shared dataset avoids discarding observations unnecessarily. However, filtering rows may change which regions are represented.
+- **Impact / follow-up:** Drop rows with incomplete features for negative-binomial regression and retain them for XGBoost.
+
+---
+
+### 2026-11-07
+
+- **Decision:** Use negative-binomial regression to predict case counts.
+- **Context:** Human WNV case counts vary widely across regions and years, motivating a model that can accommodate overdispersion.
+- **Options considered:** Poisson regression, negative-binomial regression.
+- **Rationale:** Poisson regression assumes equal conditional mean and variance, which may be too restrictive. Negative-binomial regression allows greater variations, making it a useful choice for epidemic case counts.
+- **Impact / follow-up:** Implement NB2 regression using statsmodels.

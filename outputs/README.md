@@ -1,15 +1,72 @@
 # Website model output
 
-Edit `mock_output.csv`. The website reads this exact file through the symlink `frontend/data/mock_output.csv`; there is no copy or conversion step. Refresh after saving.
+This directory stores generated artifacts and is ignored by Git. Do not commit
+models, predictions, logs, or other run outputs unless explicitly approved.
 
-Columns:
-- `nuts_id`: NUTS3 region code, e.g. ITI44.
-- `year`: year shown in the dropdown.
-- `risk_score`: fake prediction from 0 to 1 for 2026/2027. Blank for historical years.
-- `predicted_cases`: synthetic non-negative integer annual human case prediction for 2026/2027. Blank for historical years. Shown in region details; map colors and rankings use only `risk_score`.
-- `average_temperature_c`: fake average temperature shown in region details.
-- `is_mock`: true for every example row.
+## What Is Written Here
 
-All values in this file are synthetic examples. Historical ECDC case counts are separate and remain in `frontend/data/ecdc_yearly_cases.csv`.
+### Preprocessing Runs
 
-To add supplementary information, add a CSV column, then add a row definition in `frontend/region-features.js` with `value: (region) => region.output?.your_column ?? null`. Set its label and unit. Missing values should be blank. Keep CSV values simple (no embedded commas). Set `mock: false` in the feature definition only after replacing its fake values with real data. Prediction mode remains labeled as a demo until a real model is integrated.
+Running:
+
+```bash
+uv run python scripts/preprocess_yearly_poc.py
+```
+
+creates Hydra run metadata and logs under:
+
+```text
+outputs/<date>/<time>/
+```
+
+The generated yearly feature dataset itself is written to
+`data/preprocessed/features_yearly_poc_2022-2025_all.parquet`, not to this
+directory.
+
+### Training Runs
+
+Running a model configuration, for example:
+
+```bash
+uv run python scripts/train.py experiment=xgboost_yearly_poc
+uv run python scripts/train.py experiment=negative_binomial_yearly_poc
+```
+
+creates a timestamped training run under:
+
+```text
+outputs/train/<date>/<time>/
+```
+
+Each training-run directory contains:
+
+| Path | Content |
+| --- | --- |
+| `.hydra/` | Resolved Hydra configuration and Hydra metadata for the run. |
+| `feature_names.json` | Ordered feature names supplied to the trained model. |
+| `model.joblib` | Serialized fitted model. |
+| `predictions.parquet` | Row-level train and test predictions, targets, metadata, and partition labels. |
+| `train.log` | Training log. |
+
+The timestamp uniquely identifies a run. Record it when referring to a model
+or using its predictions in an evaluation notebook.
+
+## Evaluation Notebook Outputs
+
+The prediction artifacts required by both notebooks in
+`sandbox/results_evaluation/` are available in the shared Drive's `outputs/`
+folder:
+
+<https://drive.google.com/drive/folders/1SYI5jADU5gGT13S-1DZ5K5SZOdUq2bZ1?usp=drive_link>
+
+To run the evaluation notebooks locally, replace this repository's `outputs/`
+folder with the `outputs/` folder from the shared Drive, preserving its
+directory structure. In particular:
+
+| Notebook | Required artifacts |
+| --- | --- |
+| `sandbox/results_evaluation/xgboost_yearly_poc_analysis.ipynb` | Weighted and unweighted XGBoost prediction runs under `outputs/train/2026-11-08/`. |
+| `sandbox/results_evaluation/negative_binomial_evaluation.ipynb` | The negative-binomial run referenced by its `RUN_DIR` constant, currently `outputs/train/2026-11-08/15-11-16/`. |
+
+If you create a new training run, update the relevant notebook's configured run
+directory to point to its timestamped folder.

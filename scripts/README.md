@@ -40,8 +40,7 @@ uv run python scripts/train.py split=<split-name> model=<model-name>
 ```
 
 The data configuration defaults to the yearly POC dataset. A concrete splitter
-and model configuration are intentionally required; no production splitter or
-model has been added yet.
+and model configuration are required unless a named experiment selects them.
 
 To inspect the currently composed configuration:
 
@@ -49,13 +48,28 @@ To inspect the currently composed configuration:
 uv run python scripts/train.py --help
 ```
 
-After adding, for example, `split=temporal` and `model=xgboost`, run:
+### Current POC Runs
+
+Run unweighted XGBoost with the temporal split:
 
 ```bash
 uv run python scripts/train.py split=temporal model=xgboost
 ```
 
-Hydra creates a timestamped artifact directory under `outputs/train/`. It
-contains the resolved configuration, saved model, feature names, and row-level
-predictions. See `src/zoonotic_risk_prediction/modeling/README.md` for the
-modeling contracts and implementation guide.
+Run weighted XGBoost with the named experiment:
+
+```bash
+uv run python scripts/train.py experiment=xgboost_yearly_poc
+```
+
+Run negative-binomial regression with the named experiment:
+
+```bash
+uv run python scripts/train.py experiment=negative_binomial_yearly_poc
+```
+
+Hydra creates a timestamped artifact directory at
+`outputs/train/<date>/<time>/`. Each run includes its resolved Hydra
+configuration, `model.joblib`, `feature_names.json`, `predictions.parquet`, and
+`train.log`. See `outputs/README.md` for artifact details and
+`src/zoonotic_risk_prediction/modeling/README.md` for the modeling contracts.

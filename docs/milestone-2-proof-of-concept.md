@@ -134,7 +134,19 @@ Detailed analyses are available in the [XGBoost evaluation notebook](../sandbox/
 
 ## Unresolved Technical Risks
 
-What is still uncertain or broken. Link to your updated risk assessment.
+In our [Milestone 1 risk assessment](milestone-1-technical-design-and-repository.md#risks-and-fallback-plans), we identified data availability and quality, harmonization across geographic and temporal resolutions, and the possibility that models might not outperform simple baselines as our main risks. These remain relevant, but the proof of concept has made them more concrete: we now have a working pipeline using interim data, while access to the intended ECDC targets remains delayed. Our data exploration has also highlighted uneven observation and reporting coverage. In addition, stakeholder requirements have emerged as a risk because we have not yet had the opportunity to discuss the system with WHO.
+
+### Delayed ECDC Target Data
+
+The requested monthly ECDC data has not yet arrived, although ECDC has confirmed that it can provide it. Further delay would reduce the time available to preprocess the final targets, train models, and evaluate the intended forecasting task. We will continue to follow up with ECDC and prepare the pipeline for the data.
+
+### Sparse and Biased Observations
+
+Human cases are rare and may be unevenly reported across regions and years. GBIF animal observations also depend on where and how frequently people record species. Models could therefore learn reporting patterns or miss outbreaks in areas with limited observations. We will examine data coverage and model performance across regions and case-count ranges, compare results with simple baselines, and document where evidence is limited.
+
+### Unclear Stakeholder Requirements
+
+We have not yet had the opportunity to discuss the system with WHO. As a result, expectations for risk categories, useful outputs, and the relative importance of false alerts and missed outbreaks remain uncertain. We plan to discuss these requirements with WHO before finalizing risk definitions and evaluation priorities.
 
 ## Updated Project Scope
 

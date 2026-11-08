@@ -16,7 +16,7 @@ The shared Drive currently has this structure:
 
 ```text
 data/
-├── processed/
+├── preprocessed/
 │   └── features_yearly_poc_2022-2025_all.parquet
 ├── raw/
 │   ├── human_yearly/
@@ -59,17 +59,17 @@ The dataset ZIPs inside the Drive download must also be extracted:
 
 Avoid extra nested folders. Keep the demographic `.tsv.gz` files compressed;
 the preprocessing code reads them directly. Generated feature outputs go in
-`data/processed/`.
+`data/preprocessed/`.
 
 The historical 20M boundaries are needed because demographic features use
 preceding years. The temporal exploration notebook also uses the 2006 and
 2010 editions.
 
-The downloaded Parquet can be used directly. To rebuild it without replacing
-the downloaded copy, run from the repository root:
+The downloaded Parquet can be used directly.
+If you want to rebuild remove the file and run this:
 
 ```bash
-uv run python scripts/preprocess_yearly_poc.py output_dir=data/processed/rebuilt
+uv run python scripts/preprocess_yearly_poc.py
 ```
 
 ## Provenance and License

@@ -134,7 +134,7 @@ Detailed analyses are available in the [XGBoost evaluation notebook](../sandbox/
 
 ## Unresolved Technical Risks
 
-In our [Milestone 1 risk assessment](milestone-1-technical-design-and-repository.md#risks-and-fallback-plans), we identified data availability and quality, harmonization across geographic and temporal resolutions, and the possibility that models might not outperform simple baselines as our main risks. These remain relevant, but the proof of concept has made them more concrete: we now have a working pipeline using interim data, while access to the intended ECDC targets remains delayed. Our data exploration has also highlighted uneven observation and reporting coverage. In addition, stakeholder requirements have emerged as a risk because we have not yet had the opportunity to discuss the system with WHO.
+In our [Milestone 1 risk assessment](milestone-1-technical-design-and-repository.md#risks-and-fallback-plans), we identified data availability and quality, harmonization across geographic and temporal resolutions, and the possibility that models might not outperform simple baselines as our main risks. These remain relevant, but the proof of concept has made them more concrete: we now have a working pipeline using interim data, while access to the intended ECDC targets remains delayed. Our data exploration has also highlighted uneven observation and reporting coverage.
 
 ### Delayed ECDC Target Data
 

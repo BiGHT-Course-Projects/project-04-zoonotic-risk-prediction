@@ -1,12 +1,5 @@
 # Milestone 2: Proof Of Concept
 
-> Your proof of concept should show a thin vertical slice through the system.
-> One meaningful path should work end to end, even if simplified.
-> See the full [Milestone 2 instructions] for submission details, presentation
-> format, and common problems to avoid.
-
-[the full Milestone 2 instructions]: https://bight.light-laboratory.org/project-documentation/student/index.html?step=7
-
 ## Status Of The Proof Of Concept
 
 The proof of concept provides an end-to-end path from data preprocessing to model training, evaluation and UI. 
@@ -93,14 +86,51 @@ The interface displays predictions from saved training runs. It does not train a
 
 We have not yet had the opportunity to discuss requirements with WHO, so some stakeholder expectations remain unclear. In particular, we have not established an agreed public-health risk classification. Assigning case counts to risk levels without specialist input would be arbitrary; we want to discuss with WHO what each risk level should mean before defining it.
 
-### Simulated or Mocked Data
+### No Simulated or Mocked Data
 
 The core preprocessing and model-training pipeline uses real, publicly available data. The ECDC targets are an interim substitute for the requested dataset, not simulated targets. The interface reads saved model predictions.
 
 ## Current Evaluation Results
 
-Show evaluation results even if weak. Explain the split, metric, and what the
-numbers mean.
+The following results are **exploratory and should be interpreted cautiously**. They come from a short interim dataset and a retrospective task that uses same-year features. They are not representative of the intended monthly prediction task or of the performance we expect from the final model. We report them to identify questions worth investigating when the intended dataset becomes available.
+
+### Evaluation Setup
+
+All models were trained on 2022–2024 and evaluated on the held-out year 2025. No hyperparameter tuning was performed.
+
+We report **mean absolute error (MAE)**, the average absolute difference between predicted and observed cases per region, and **root mean squared error (RMSE)**, which gives more weight to large errors.
+
+### Case-Count Results
+
+| Model | Test regions | MAE | RMSE | Observed cases | Predicted cases |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Weighted XGBoost | 1,309 | 1.650 | 7.910 | 1,110 | 2,049 |
+| Unweighted XGBoost | 1,309 | 1.527 | 7.534 | 1,110 | 1,851 |
+| Negative binomial | 1,200 | 1.580 | 11.311 | 1,048 | 1,712 |
+
+The negative-binomial model cannot handle missing feature values, so its configuration removes incomplete rows before training and evaluation. Its results are therefore calculated on fewer regions than the XGBoost results and are **not a strictly like-for-like comparison**. For the XGBoost notebook metrics, negative predictions are floored to zero before evaluation.
+
+### Case Detection
+
+We also evaluated whether XGBoost identifies regions with cases, using a threshold of **0.5 cases** on both observed counts and floored predictions.
+
+| Model | Recall | Precision | False positives |
+| --- | ---: | ---: | ---: |
+| Weighted XGBoost | 80.1% | 27.2% | 334 |
+| Unweighted XGBoost | 75.6% | 27.8% | 307 |
+
+The weighted run identifies more affected regions, but also produces more false alerts. Both runs have low precision: only around 27% of regions flagged as having cases actually reported cases.
+
+### Observations and Limitations
+
+- All three runs overpredict the total number of cases in their respective test regions.
+- Both XGBoost runs strongly underpredict the largest observed outbreak: the highest-case test region reported **217 cases**, while the weighted and unweighted models predicted approximately **3.25** and **2.37**, respectively.
+- XGBoost training errors are much lower than test errors, suggesting overfitting to the small training dataset.
+- Both an always-zero prediction and the previous year's observed count achieve lower MAE and RMSE than our models.
+
+These observations are **preliminary lessons from the proof of concept, not conclusions about the final model**. The limited annual data, same-year feature aggregation, and single held-out year make it impossible to assess performance on the intended monthly task reliably. We will revisit the models, metrics, weighting, and validation strategy when the intended dataset is available.
+
+Detailed analyses are available in the [XGBoost evaluation notebook](../sandbox/results_evaluation/xgboost_yearly_poc_analysis.ipynb) and the [negative-binomial evaluation notebook](../sandbox/results_evaluation/negative_binomial_evaluation.ipynb).
 
 ## Unresolved Technical Risks
 

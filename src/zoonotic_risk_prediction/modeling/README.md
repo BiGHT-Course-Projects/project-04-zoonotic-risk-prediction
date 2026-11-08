@@ -162,10 +162,13 @@ model.fit(features, target)
 model.predict(features)
 ```
 
+The included `xgboost` configuration predicts raw case counts with
+`reg:squarederror`. Except for that explicit objective, it uses the library
+defaults as an intentionally untuned POC baseline.
+
 If the model needs custom behavior, create an adapter in this package and use
 that adapter as the Hydra `_target_`. Weighted runs additionally require
-`fit(..., sample_weight=...)` support. The first planned production model is
-XGBoost, but it has not been added yet.
+`fit(..., sample_weight=...)` support.
 
 ## Run A Configured Experiment
 
@@ -180,6 +183,13 @@ For example, if `configs/modeling/split/temporal.yaml` and
 
 ```bash
 uv run python scripts/train.py split=temporal model=xgboost
+```
+
+The named, weighted yearly POC is configured as
+`experiment=xgboost_yearly_poc`:
+
+```bash
+uv run python scripts/train.py experiment=xgboost_yearly_poc
 ```
 
 Use Hydra overrides to change settings for one run without editing YAML:

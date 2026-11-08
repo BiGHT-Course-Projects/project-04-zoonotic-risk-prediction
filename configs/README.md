@@ -186,6 +186,16 @@ model.fit(features, target)
 model.predict(features)
 ```
 
+`model=xgboost` is the current POC baseline. It predicts raw case counts with
+the `reg:squarederror` objective and otherwise uses XGBoost's library defaults.
+Those defaults are not adapted to this dataset; they are kept as a reproducible
+baseline until a future validation strategy supports hyperparameter tuning.
+Run the weighted yearly POC with:
+
+```bash
+uv run python scripts/train.py experiment=xgboost_yearly_poc
+```
+
 If `training.weighting.enabled=true`, it must also accept:
 
 ```python

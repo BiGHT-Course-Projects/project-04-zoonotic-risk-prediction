@@ -1,7 +1,8 @@
 """Load annual ECDC human WNV cases and aggregate by region and year.
 
 Returns nuts_id | year | human_cases. Missing or nonnumeric counts become zero.
-GAUL codes use the notebook's manual mapping. Only valid 2021 NUTS3 IDs remain.
+GAUL codes use the notebook's manual mapping. Switzerland and the UK are
+excluded because this ECDC source does not monitor them at NUTS3 level.
 """
 
 from pathlib import Path
@@ -13,6 +14,9 @@ from zoonotic_risk_prediction.geo.nuts3 import _load_nuts3_ids
 
 TARGET_START_YEAR = 2022
 TARGET_END_YEAR = 2025
+# These countries have NUTS3 identifiers but are outside this ECDC target
+# source's monitoring coverage. Zero-filling them would create false negatives.
+EXCLUDED_TARGET_NUTS_PREFIXES = ("CH", "UK")
 
 
 def _read_targets_data(source: Path) -> pl.DataFrame:
@@ -55,8 +59,10 @@ def _keep_only_valid_nuts3(data: pl.DataFrame) -> pl.DataFrame:
 
 
 def _fill_missing_nuts3(data: pl.DataFrame) -> pl.DataFrame:
-    """Add missing 2021 NUTS3 regions for each year with a zero target."""
-    regions = pl.DataFrame({"nuts_id": _load_nuts3_ids()})
+    """Add zero targets only for NUTS3 regions monitored by this ECDC source."""
+    regions = pl.DataFrame({"nuts_id": _load_nuts3_ids()}).filter(
+        ~pl.col("nuts_id").str.slice(0, 2).is_in(EXCLUDED_TARGET_NUTS_PREFIXES)
+    )
 
     return (
         regions.join(data.select("year").unique(), how="cross")

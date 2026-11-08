@@ -72,6 +72,11 @@ If you want to rebuild remove the file and run this:
 uv run python scripts/preprocess_yearly_poc.py
 ```
 
+Switzerland (`CH`) and the UK (`UK`) have NUTS3 identifiers but are excluded
+from this ECDC target source because they are not monitored at that geographic
+level. They must not be zero-filled: a missing target for them represents absent
+surveillance coverage, not evidence of zero cases.
+
 ## Provenance and License
 
 See [data-provenance.md](data-provenance.md) for dataset sources and processing

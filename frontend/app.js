@@ -76,7 +76,7 @@ function geometryPath(geometry) {
 }
 
 function caseLevel(count) {
-  return count == null ? "missing" : count === 0 ? "zero" : count <= 5 ? "few" : count <= 20 ? "some" : count <= 50 ? "many" : "most";
+  return count == null ? "missing" : count <= 0.5 ? "zero" : count <= 5 ? "few" : count <= 20 ? "some" : count <= 50 ? "many" : "most";
 }
 function valueLabel(region) {
   const value = metricValue(region);
@@ -110,7 +110,7 @@ function refreshMap() {
   if ($(`#metric-${state.metric}`).disabled) state.metric = !$("#metric-cases").disabled ? "cases" : "risk";
   for (const metric of ["risk", "cases"]) $(`#metric-${metric}`).setAttribute("aria-pressed", String(state.metric === metric));
   const risk = prediction && state.metric === "risk";
-  const bins = risk ? [["low", "Low <0.35"], ["moderate", "Moderate 0.35–<0.64"], ["high", "High ≥0.64"], ["missing", "No data"]] : [["zero", "0"], ["few", ">0–5"], ["some", ">5–20"], ["many", ">20–50"], ["most", ">50"], ["missing", "No data"]];
+  const bins = risk ? [["low", "Low <0.35"], ["moderate", "Moderate 0.35–<0.64"], ["high", "High ≥0.64"], ["missing", "No data"]] : [["zero", "0–0.5"], ["few", ">0.5–5"], ["some", ">5–20"], ["many", ">20–50"], ["most", ">50"], ["missing", "No data"]];
   $("#map-legend").innerHTML = `<span class="legend-caption">${risk ? "RISK SCORE" : prediction ? "EXPECTED CASES" : "HUMAN CASES"}</span>` + bins.map(([level, label]) => `<span class="legend-filter ${level}"><span></span>${label}</span>`).join("");
   mapState.regions.forEach((region) => {
     region.count = state.historical[state.year]?.[region.id] ?? null;

@@ -27,7 +27,7 @@ Prediction mode offers Risk and Expected cases. A metric without values in the
 selected year is disabled. Years come from the actual output, including historical
 train/test estimates; the UI does not invent future forecasts. Missing regions
 remain “No data”. Risk classes use thresholds 0.35 and 0.64; expected cases use
-0, >0–5, >5–20, >20–50, >50. Risk is never fabricated from case counts.
+0–0.5, >0.5–5, >5–20, >20–50, >50. Risk is never fabricated from case counts.
 
 Search region details by NUTS code, name, or country. Selecting a result centers
 the map. Map colors and rankings follow the active metric.

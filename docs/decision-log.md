@@ -146,6 +146,15 @@ We will thus put a great effort in making our predictions performant but also ac
 - **Rationale:** Allow pipeline development and preliminary modelling to proceed with a limited dataset.
 - **Impact / follow-up:** This is a temporary, imperfect solution. Annual aggregation and limited historical coverage constrain analysis, and treating absent records as zero may introduce bias. Revisit the targets and these assumptions when the requested ECDC data become available.
 
+---
+
+### 2026-11-05
+
+- **Decision:** Use annual features from the same year as the case counts for the initial POC.
+- **Context:** We initially planned to predict monthly cases using lagged features. However, the available public ECDC targets contain annual regional counts.
+- **Options considered:** Use previous-year features, use current-year features or wait for monthly targets.
+- **Rationale:** We initially planned to lag monthly features to avoid using "future" information. At an annual scale, however, the previous year’s environmental conditions may be less relevant to cases in the target year. For this POC, we therefore use current-year features, acknowledging the resulting leakage if interpreted as forecasting.
+- **Impact / follow-up:** Aggregate monthly features annually without applying a lag for the POC.
 
 ---
 
@@ -186,3 +195,13 @@ We will thus put a great effort in making our predictions performant but also ac
 - **Options considered:** Poisson regression, negative-binomial regression.
 - **Rationale:** Poisson regression assumes equal conditional mean and variance, which may be too restrictive. Negative-binomial regression allows greater variations, making it a useful choice for epidemic case counts.
 - **Impact / follow-up:** Implement NB2 regression using statsmodels.
+
+---
+
+### 2026-11-07
+
+- **Decision:** Use XGBoost as a second model to predict human case counts.
+- **Context:** Relationships between environmental, demographic, animal features, and human cases may be complex and nonlinear.
+- **Options considered:** XGBoost, LightGBM, CatBoost.
+- **Rationale:** XGBoost can capture nonlinear patterns and interactions between features. It also supports missing feature values, allowing us to retain more regions without imputation.
+- **Impact / follow-up:** Compare XGBoost with negative-binomial regression and simple baselines on the same test regions.

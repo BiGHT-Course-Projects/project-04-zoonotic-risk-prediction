@@ -1,0 +1,12 @@
+# @package _global_
+defaults:
+  - override /split: temporal
+  - override /model: negative_binomial
+  - _self_
+
+data:
+  drop_incomplete_rows: true
+
+training:
+  weighting:
+    enabled: false

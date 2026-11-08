@@ -1,0 +1,10 @@
+# @package _global_
+defaults:
+  - override /split: temporal
+  - override /model: xgboost
+  - _self_
+
+training:
+  weighting:
+    enabled: true
+    alpha: 1.0

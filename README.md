@@ -26,26 +26,10 @@ uv run pytest
 
 The `pre-commit install --install-hooks` command needs to be run once for each clone. It installs the Git pre-commit hook, so the configured checks run automatically whenever you commit.
 
-## Run the Smoke Pipeline
-
-The current smoke pipeline checks that the project can load data, make a simple prediction, and save an output file. It uses the fictional dataset in `data/dummy_data.csv`.
-
-## How to Test
-
-Run the smoke pipeline from the repository root:
-
-```bash
-uv run python scripts/run_smoke_pipeline.py
-```
-
-Check that `outputs/dummy_predictions.csv` has been created and contains the dummy predictions.
-
-The data are fictional. The model simply copies the current week's human case count as the prediction for the next week.
-
 ## Data
 
-The current smoke pipeline uses fictional data stored in `data/dummy_data.csv`.
-This dataset is included so every contributor can run the same example.
+The project uses locally stored raw and reference data. Details on required
+sources, preprocessing, licensing, and provenance are available in:
 
 For the real-data download, folder layout, and yearly preprocessing instructions, see
 [`data/README.md`](data/README.md). Dataset sources and licensing are documented in:
@@ -56,9 +40,9 @@ For the real-data download, folder layout, and yearly preprocessing instructions
 
 ## Current Limitations
 
-- The smoke example uses fictional data; the real-data yearly preprocessing pipeline is documented in `data/README.md`.
-- The baseline model copies the current week's human case count as the next week's prediction.
-- The model has not yet been evaluated with real-world data.
+- The current yearly proof of concept combines annual targets with same-year
+  feature summaries, which is not a prospective forecasting design.
+- The monthly target workflow is pending provider data.
 - The system is not intended for clinical decision-making or to replace official surveillance systems.
 
 

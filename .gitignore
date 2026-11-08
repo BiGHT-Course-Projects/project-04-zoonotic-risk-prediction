@@ -233,7 +233,6 @@ data/*
 !data/README.md
 !data/DATASET_LICENSE.md
 !data/data-provenance.md
-!data/dummy_data.csv
 
 # Generated outputs (keep the README)
 outputs/*

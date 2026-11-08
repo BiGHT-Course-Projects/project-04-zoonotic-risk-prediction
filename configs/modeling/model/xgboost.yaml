@@ -1,0 +1,6 @@
+_target_: xgboost.XGBRegressor
+
+# This POC baseline uses XGBoost's library defaults, which are not necessarily 
+# adapted to this dataset. They are retained as a reproducible starting point
+# for later comparisons, not as tuned hyperparameters.
+objective: reg:squarederror

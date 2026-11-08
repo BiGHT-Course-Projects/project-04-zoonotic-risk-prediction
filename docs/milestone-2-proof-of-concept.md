@@ -168,8 +168,6 @@ Our priority is to turn the current end-to-end proof of concept into a reproduci
 | **4–5 — Assess expansion beyond Europe** | Assess the availability and comparability of human case, animal, environmental, and demographic data outside Europe. Identify alternatives to NUTS-3 regions and the adaptations needed in preprocessing. If suitable data are available, pilot the pipeline in one additional country or region and evaluate model transferability against local observations. | A feasibility assessment identifying data gaps, required adaptations, and, if possible, results from a pilot outside Europe. This tests the potential for global expansion without committing to worldwide coverage. |
 | **6 — Freeze, verify, and present** | Freeze the selected configuration and run the final evaluation. Verify the workflow from a clean setup, complete the report and decision log, and prepare the presentation and a repeatable demonstration. Clearly distinguish measured results, retrospective estimates, and future work. | A reproducible final release, evaluation summary, final report, andvpresentation. |
 
-**Data contingency:** If the requested ECDC data are still unavailable after Week 2, we will have to change our plans
-
 ## Features Moved To Stretch Goals
 
 The main blocker has been access to the requested ECDC data, which we have still not received. Consequently, development and evaluation of the model for the intended prediction task are deferred to the final milestone, subject to receiving suitable data. The models implemented so far are proof-of-concept baselines using the 2022-2025 annual dataset.

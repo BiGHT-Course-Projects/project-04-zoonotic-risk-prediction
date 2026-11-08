@@ -9,7 +9,7 @@
 
 ## Status Of The Proof Of Concept
 
-The proof of concept provides an end-to-end path from data preprocessing to model training, evaluation and UI. 
+The proof of concept provides an end-to-end path from data preprocessing to model training, evaluation and UI.
 
 Preprocessing is implemented for all current feature sources: human demographic data, ERA5 environmental data, and GBIF animal observations. The pipeline also processes interim yearly ECDC human case counts. While preprocessing for the intended final target dataset remains to be implemented once that dataset is available, everything else, including the combination functions are ready.
 
@@ -108,7 +108,14 @@ What is still uncertain or broken. Link to your updated risk assessment.
 
 ## Updated Project Scope
 
-What changed since Milestone 1. What stayed, what was cut, what was added.
+Our overall goal remains the same: combine human, animal, and environmental data to estimate West Nile virus (WNV) risk in Europe and make the results accessible to public-health users. Since Milestone 1, we have made the geographical scope, data sources, and modelling approach more concrete, while adapting the proof of concept to the data currently available.
+
+- **What stayed:** We focus on WNV in Europe, using historical data and batch processing. The intended users remain public-health surveillance teams and field epidemiologists. The project remains a research prototype; global coverage, multiple diseases, real-time surveillance, production deployment, and causal explanations remain outside the core scope.
+- **What became more specific:** We selected the **2021 NUTS-3 regions** as the common geographical framework for the features and map. The current dataset combines ERA5 environmental variables, Eurostat demographic indicators, GBIF bird and mosquito observations, and ECDC human case counts. Instead of the provisional linear-regression or random-forest baselines discussed in Milestone 1, we implemented **negative-binomial regression and XGBoost**, including weighted and unweighted XGBoost experiments.
+- **What was added or implemented:** We built preprocessing and data-harmonization functions, a combined Parquet dataset, and a reusable **Hydra-configured training pipeline** that saves models, predictions, and experiment configurations. Evaluation notebooks compare saved predictions with observed cases. We also implemented an interactive NUTS-3 map where users can select a model run, inspect observed and predicted case counts, and distinguish training results from test results.
+- **What was reduced or deferred:** While waiting for the requested monthly ECDC data covering more than 15 years, the proof of concept uses **annual case counts for 2022–2025**, training on 2022–2024 and testing on 2025. Same-year feature averages make this a retrospective estimation task, rather than the prospective forecasting task planned in Milestone 1. Monthly forecasting remains the intended direction, but this is still open for discussion. A separate validation set, geographical holdouts, automated evaluation, uncertainty estimates, and explanations of contributing factors are not yet implemented. Public-health risk categories also remain to be agreed with WHO.
+
+No core disease or geographical objective has been dropped. The main scope adjustment is a smaller, retrospective proof of concept that lets us test the full workflow while the intended target data are pending.
 
 ## Plan For The Remaining Six Weeks
 

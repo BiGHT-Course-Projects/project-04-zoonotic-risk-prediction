@@ -6,11 +6,16 @@ stable paths are defined in `src/zoonotic_risk_prediction/paths.py`.
 ## Download and place the data
 
 Download the complete `data` folder from the
-[shared Google Drive](https://drive.google.com/drive/folders/1SYI5jADU5gGT13S-1DZ5K5SZOdUq2bZ1).
+[shared Google Drive](https://drive.google.com/drive/folders/1SYI5jADU5gGT13S-1DZ5K5SZOdUq2bZ1?usp=drive_link).
 Extract the ZIP produced by Google Drive and place its `data` folder directly
 inside the repository root, alongside `src`, `scripts`, and `configs`. Merge
 it with the existing `data` directory, preserving this README and the other
 tracked documentation. Avoid an extra nesting level such as `data/data/`.
+
+The same shared Drive also contains an `outputs/` folder with predictions used
+by the notebooks in `sandbox/results_evaluation/`. To run either evaluation
+notebook, replace the repository's local `outputs/` folder with the Drive's
+`outputs/` folder, preserving its directory structure.
 
 The shared Drive currently has this structure:
 

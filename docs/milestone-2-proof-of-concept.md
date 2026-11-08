@@ -157,14 +157,21 @@ Our overall goal remains the same: combine human, animal, and environmental data
 - **What was added or implemented:** We built preprocessing and data-harmonization functions, a combined Parquet dataset, and a reusable **Hydra-configured training pipeline** that saves models, predictions, and experiment configurations. Evaluation notebooks compare saved predictions with observed cases. We also implemented an interactive NUTS-3 map where users can select a model run, inspect observed and predicted case counts, and distinguish training results from test results.
 - **What was reduced or deferred:** While waiting for the requested monthly ECDC data covering more than 15 years, the proof of concept uses **annual case counts for 2022–2025**, training on 2022–2024 and testing on 2025. Same-year feature averages make this a retrospective estimation task, rather than the prospective forecasting task planned in Milestone 1. Monthly forecasting remains the intended direction, but this is still open for discussion. A separate validation set, geographical holdouts, automated evaluation, uncertainty estimates, and explanations of contributing factors are not yet implemented. Public-health risk categories also remain to be agreed with WHO.
 
-No core disease or geographical objective has been dropped. The main scope adjustment is a smaller, retrospective proof of concept that lets us test the full workflow while the intended target data are pending.
 
 ## Plan For The Remaining Six Weeks
 
-Concrete tasks and milestones for the final six weeks before the final
-presentation.
+Our priority is to turn the current end-to-end proof of concept into a reproducible, well-evaluated prototype. The exact prediction horizon remains open for discussion and depends on the requested ECDC data and WHO feedback. We will continue work on evaluation and usability while waiting for those data.
+
+| Week | Main tasks | Milestone / deliverable |
+| --- | --- | --- |
+| **1–3 — Finalize the dataset and improve the models** | If the requested data arrive, implement and test their preprocessing and align them with the NUTS-3 2021 features. Compare negative-binomial regression and XGBoost on the same evaluation rows, tune a limited number of configurations using validation data where sufficient history is available, and examine errors by region and case burden. Test the contribution of each feature group and the effect of weighted training. | A versioned dataset with reproducible preprocessing, a documented model comparison, and a justified model choice with an error analysis. |
+| **4–5 — Assess expansion beyond Europe** | Assess the availability and comparability of human case, animal, environmental, and demographic data outside Europe. Identify alternatives to NUTS-3 regions and the adaptations needed in preprocessing. If suitable data are available, pilot the pipeline in one additional country or region and evaluate model transferability against local observations. | A feasibility assessment identifying data gaps, required adaptations, and, if possible, results from a pilot outside Europe. This tests the potential for global expansion without committing to worldwide coverage. |
+| **6 — Freeze, verify, and present** | Freeze the selected configuration and run the final evaluation. Verify the workflow from a clean setup, complete the report and decision log, and prepare the presentation and a repeatable demonstration. Clearly distinguish measured results, retrospective estimates, and future work. | A reproducible final release, evaluation summary, final report, andvpresentation. |
+
+**Data contingency:** If the requested ECDC data are still unavailable after Week 2, we will have to change our plans
 
 ## Features Moved To Stretch Goals
 
-Features that were deprioritized and why. Distinguish "dropped" from "deferred
-to final".
+The main blocker has been access to the requested ECDC data, which we have still not received. Consequently, development and evaluation of the model for the intended prediction task are deferred to the final milestone, subject to receiving suitable data. The models implemented so far are proof-of-concept baselines using the 2022-2025 annual dataset.
+
+Other than that, no core feature has been removed from the project scope.

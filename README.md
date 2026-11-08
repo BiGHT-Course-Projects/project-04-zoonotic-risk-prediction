@@ -1,8 +1,13 @@
-# AI-Powered Disease Risk Prediction System For Zoonotic Disease Outbreaks
+# AI-Powered Zoonotic Disease Risk Prediction
 
-This project develops a machine-learning model that assigns a West Nile fever risk level to geographical areas. It combines available human, animal, and environmental data to identify areas that may require increased public-health surveillance.
+This project develops a system for predicting West Nile fever case counts
+across European NUTS-3 regions. It combines human, animal, environmental, and
+demographic data, then displays model predictions on an interactive map.
 
-The model is intended to support researchers and public-health teams by providing an accessible risk estimate. It is not intended to replace official surveillance systems or clinical decision-making.
+The system is intended to support researchers and public-health teams in
+identifying areas that may warrant closer surveillance. It is a research
+prototype, not a replacement for official surveillance or clinical decision
+making.
 
 ## Team
 
@@ -10,12 +15,77 @@ The model is intended to support researchers and public-health teams by providin
 - Alexis Rufer, alexis.rufer@epfl.ch
 - Tanguy Vésy, tanguy.vesy@epfl.ch
 
-## Setup and Local Health Check
+## Proof Of Concept
 
-After installing uv, open a terminal in the project folder and run the following commands to install dependencies, enable the commit hooks, and run the project checks.
+The project is currently at the proof-of-concept stage. The current
+implementation provides an end-to-end path from data preprocessing to model
+training, evaluation, and the map interface. It uses interim yearly ECDC
+human-case targets for 2022--2025 while we await the intended monthly target
+data.
+
+The full submission description, limitations, and current evaluation results
+are in [Milestone 2](docs/milestone-2-proof-of-concept.md).
+
+## Quick Start
+
+Install [uv](https://docs.astral.sh/uv/), clone the repository, and install the
+dependencies:
 
 ```bash
+git clone https://github.com/BiGHT-Course-Projects/project-04-zoonotic-risk-prediction.git
+cd project-04-zoonotic-risk-prediction
 uv sync
+```
+
+Choose one of the following paths:
+
+| Goal | What to download | Command |
+| --- | --- | --- |
+| Run preprocessing and training | The complete `data/` folder from the shared Drive | `uv run python scripts/preprocess_yearly_poc.py`, then a training command below |
+| Train from prepared features | `data/preprocessed/features_yearly_poc_2022-2025_all.parquet` | A training command below |
+| Explore saved results in the UI | The `outputs/` folder from the shared Drive | `uv run python scripts/serve_ui.py` |
+
+The shared [Google Drive](https://drive.google.com/drive/folders/1SYI5jADU5gGT13S-1DZ5K5SZOdUq2bZ1?usp=drive_link)
+contains the required `data/` and evaluation `outputs/` folders. Preserve their
+directory structure when placing or merging them in the repository. See
+[data setup](data/README.md) and [output artifacts](outputs/README.md) for
+details.
+
+## Train A Model
+
+Run commands from the repository root:
+
+```bash
+# Unweighted XGBoost POC.
+uv run python scripts/train.py split=temporal model=xgboost
+
+# Weighted XGBoost POC.
+uv run python scripts/train.py experiment=xgboost_yearly_poc
+
+# Negative-binomial POC.
+uv run python scripts/train.py experiment=negative_binomial_yearly_poc
+```
+
+Each run writes its model, configuration, log, and row-level predictions to
+`outputs/train/<date>/<time>/`.
+
+## Map Interface
+
+Start the local server:
+
+```bash
+uv run python scripts/serve_ui.py
+```
+
+Open <http://127.0.0.1:4173/>. The interface discovers saved runs under
+`outputs/train/` and displays their predictions; it does not train a model or
+generate a new forecast. See the [UI guide](frontend/README.md) for details.
+
+## Development Checks
+
+Run these checks from the repository root before opening a pull request:
+
+```bash
 uv run pre-commit install --install-hooks
 uv run pre-commit run --all-files
 uv run ruff format --check .
@@ -24,37 +94,17 @@ uv run pyright
 uv run pytest
 ```
 
-The `pre-commit install --install-hooks` command needs to be run once for each clone. It installs the Git pre-commit hook, so the configured checks run automatically whenever you commit.
+`pre-commit install --install-hooks` is needed once per clone to install the
+Git hook.
 
-## Data
+## Documentation
 
-The project uses locally stored raw and reference data. Details on required
-sources, preprocessing, licensing, and provenance are available in:
-
-For the real-data download, folder layout, and yearly preprocessing instructions, see
-[`data/README.md`](data/README.md). Dataset sources and licensing are documented in:
-
-- [`data/README.md`](data/README.md)
-- [`data/data-provenance.md`](data/data-provenance.md)
-- [`data/DATASET_LICENSE.md`](data/DATASET_LICENSE.md)
-
-## Current Limitations
-
-- The current yearly proof of concept combines annual targets with same-year
-  feature summaries, which is not a prospective forecasting design.
-- The monthly target workflow is pending provider data.
-- The system is not intended for clinical decision-making or to replace official surveillance systems.
-
-
-
-## Where To Find Things
-
-- [Course overview and schedule](https://bight.light-laboratory.org/)
-- [Project Documentation](https://bight.light-laboratory.org/project-documentation/student/index.html) — overview, milestones, rubrics, and guides
-- [Project Briefs](https://bight.light-laboratory.org/project-documentation/projects/index.html) — becomes available after the Week 1 lecture
-- [Project Setup Guide](https://bight.light-laboratory.org/project-documentation/student/index.html?step=3) — repository setup, `uv`, CI, pre-commit, data expectations
-- [Project Management 101](https://bight.light-laboratory.org/project-documentation/student/index.html?step=2) — team roles, scope control, workflow
-- Key project decisions — record them in [`docs/decision-log.md`](docs/decision-log.md)
-- [Milestone 1 instructions](https://bight.light-laboratory.org/project-documentation/student/index.html?step=6)
-- [Milestone 2 instructions](https://bight.light-laboratory.org/project-documentation/student/index.html?step=7)
-- [Project Rubrics](https://bight.light-laboratory.org/project-documentation/student/index.html?step=10)
+- [Data setup, provenance, and licenses](data/README.md)
+- [Preprocessing and training configurations](configs/README.md)
+- [Runnable scripts](scripts/README.md)
+- [Training artifacts and shared evaluation outputs](outputs/README.md)
+- [Exploratory and evaluation notebooks](sandbox/README.md)
+- [Source package documentation](src/zoonotic_risk_prediction/README.md)
+- [Milestone 1 submission](docs/milestone-1-technical-design-and-repository.md)
+- [Milestone 2 proof of concept](docs/milestone-2-proof-of-concept.md)
+- [Decision log](docs/decision-log.md)

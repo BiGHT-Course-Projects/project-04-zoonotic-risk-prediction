@@ -26,6 +26,16 @@ uv run pytest
 
 The `pre-commit install --install-hooks` command needs to be run once for each clone. It installs the Git pre-commit hook, so the configured checks run automatically whenever you commit.
 
+## Risk Map UI Prototype
+
+Run the standalone map interface from the repository root:
+
+```bash
+.venv/bin/python scripts/serve_ui.py
+```
+
+Open <http://127.0.0.1:4173/>. The interface uses real NUTS 2021 borders and predictions read directly from training runs. See [the frontend guide](frontend/README.md) for features, data sources, and implementation details.
+
 ## Data
 
 The project uses locally stored raw and reference data. Details on required

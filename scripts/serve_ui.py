@@ -58,7 +58,7 @@ def read_run(path):
                 value = float(value)
                 if (
                     not math.isfinite(value)
-                    or value < 0
+                    or (name != "predicted_cases" and value < 0)
                     or (name == "risk_score" and value > 1)
                 ):
                     raise ValueError(f"Invalid {name} in training output")

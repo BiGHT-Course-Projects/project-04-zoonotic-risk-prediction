@@ -54,3 +54,14 @@ def test_reject_duplicate_region_year(tmp_path):
     )
     with pytest.raises(ValueError, match="Duplicate"):
         server.read_run(path)
+
+
+@pytest.mark.parametrize("column", ["prediction", "predicted_cases"])
+def test_negative_predictions_pass_through_without_changing_file(tmp_path, column):
+    path = tmp_path / "predictions.parquet"
+    pl.DataFrame({"nuts_id": ["IT001"], "year": [2025], column: [-2.4]}).write_parquet(
+        path
+    )
+    original = path.read_bytes()
+    assert server.read_run(path)["rows"][0]["predicted_cases"] == -2.4
+    assert path.read_bytes() == original

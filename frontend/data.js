@@ -8,6 +8,8 @@ async function loadTrainingRun(id) {
   const data = await fetchTrainingJSON(`/api/run?id=${encodeURIComponent(id)}`);
   const output = {}, historical = {};
   for (const row of data.rows) {
+    // Clamp only the UI copy; saved predictions and evaluation values stay unchanged.
+    if (row.predicted_cases != null) row.predicted_cases = Math.max(0, row.predicted_cases);
     output[row.year] ??= {};
     output[row.year][row.nuts_id] = row;
     if (row.target != null) {

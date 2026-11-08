@@ -35,3 +35,5 @@ the map. Map colors and rankings follow the active metric.
 The server exposes `/api/runs` and `/api/run?id=DATE/TIME`; only discovered runs
 can be selected. It reads Parquet without loading the saved model. Static files
 are served from `frontend/`.
+
+Negative expected case counts are displayed as zero in the UI only. Saved training outputs and model evaluation values are unchanged.

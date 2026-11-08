@@ -103,6 +103,23 @@ def test_preprocessing_returns_only_the_requested_inclusive_years(
     assert result.rows() == [("AL031", 2023, 3)]
 
 
+def test_preprocessing_excludes_unmonitored_swiss_and_uk_regions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Do not zero-fill countries outside the ECDC target monitoring coverage."""
+    _write_csv(tmp_path / "data-2022.csv", ["AL031", "CH001"], ["2", "9"])
+    _write_csv(tmp_path / "data-2023.csv", ["UKI11"], ["7"])
+    monkeypatch.setattr(
+        targets_yearly,
+        "_load_nuts3_ids",
+        lambda: ("AL031", "CH001", "UKI11"),
+    )
+
+    result = targets_yearly.preprocess_targets(tmp_path, end_year=2023, years=2)
+
+    assert result.rows() == [("AL031", 2022, 2), ("AL031", 2023, 0)]
+
+
 def test_preprocessing_requires_each_requested_annual_file(tmp_path: Path) -> None:
     _write_csv(tmp_path / "data-2022.csv", ["AL031"], ["2"])
 

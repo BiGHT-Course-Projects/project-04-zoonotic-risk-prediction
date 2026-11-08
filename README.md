@@ -97,6 +97,16 @@ uv run pytest
 `pre-commit install --install-hooks` is needed once per clone to install the
 Git hook.
 
+## Risk Map UI Prototype
+
+Run the standalone map interface from the repository root:
+
+```bash
+.venv/bin/python scripts/serve_ui.py
+```
+
+Open <http://127.0.0.1:4173/>. The interface uses real NUTS 2021 borders and predictions read directly from training runs. See [the frontend guide](frontend/README.md) for features, data sources, and implementation details.
+
 ## Documentation
 
 - [Data setup, provenance, and licenses](data/README.md)

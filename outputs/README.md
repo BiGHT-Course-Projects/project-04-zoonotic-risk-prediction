@@ -1,4 +1,4 @@
-# Outputs
+# Website model output
 
 This directory stores generated artifacts and is ignored by Git. Do not commit
 models, predictions, logs, or other run outputs unless explicitly approved.

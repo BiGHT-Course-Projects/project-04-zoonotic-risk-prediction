@@ -1,0 +1,4 @@
+_target_: zoonotic_risk_prediction.models.negative_binomial.NegativeBinomialRegressor
+
+max_iter: 1000
+optimizer: bfgs

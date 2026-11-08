@@ -4,6 +4,27 @@ This directory contains versioned [Hydra](https://hydra.cc/) configuration for
 the project. Hydra composes small YAML files into one runtime configuration,
 making runs reproducible while allowing command-line overrides.
 
+## Run Current Configurations
+
+Run these commands from the repository root:
+
+```bash
+# Build the yearly POC feature dataset.
+uv run python scripts/preprocess_yearly_poc.py
+
+# Train the weighted XGBoost yearly POC.
+uv run python scripts/train.py experiment=xgboost_yearly_poc
+
+# Train the unweighted XGBoost yearly POC.
+uv run python scripts/train.py split=temporal model=xgboost
+
+# Train the negative-binomial yearly POC.
+uv run python scripts/train.py experiment=negative_binomial_yearly_poc
+```
+
+Training artifacts, including the resolved configuration, model, and
+predictions, are written to `outputs/train/<date>/<time>/`.
+
 ## Layout
 
 ```text
@@ -13,13 +34,15 @@ configs/
 │   ├── data/
 │   │   └── yearly_poc.yaml
 │   ├── model/
-│   │   └── <model>.yaml
+│   │   ├── negative_binomial.yaml
+│   │   └── xgboost.yaml
 │   ├── split/
-│   │   └── <split>.yaml
+│   │   └── temporal.yaml
 │   ├── training/
 │   │   └── default.yaml
 │   └── experiment/
-│       └── README.md
+│       ├── negative_binomial_yearly_poc.yaml
+│       └── xgboost_yearly_poc.yaml
 └── preprocessing/
     ├── config.yaml
     └── yearly_poc.yaml
@@ -32,9 +55,10 @@ configs/
 - `modeling/split/` contains splitter `_target_` values and split parameters.
 - `modeling/training/` contains model-independent settings, such as sample
   weighting.
-- `modeling/experiment/` contains named, reproducible combinations of overrides. For
-  example, `experiment/baseline.yaml` can select a model and override its
-  training settings.
+- `modeling/experiment/` contains named, reproducible combinations of overrides.
+  `xgboost_yearly_poc` selects the temporal split and weighted XGBoost;
+  `negative_binomial_yearly_poc` selects the temporal split and negative-binomial
+  model, and removes incomplete feature rows.
 
 Each configuration group may contain multiple named variants. Use descriptive
 file names such as `model/random_forest.yaml` or `data/sentinel_2.yaml`, then
@@ -72,6 +96,17 @@ credentials, API keys, or machine-specific paths. Supply those from ignored
 environment files or at runtime instead.
 
 ## Modeling
+
+### Available POC Configurations
+
+| Group | Name | Purpose |
+| --- | --- | --- |
+| `data` | `yearly_poc` | Loads `data/preprocessed/features_yearly_poc_2022-2025_all.parquet` with `target` as the response and `nuts_id`, `year` as metadata. |
+| `split` | `temporal` | Trains before `test_year` and tests on `test_year` and later; the POC boundary is 2025. |
+| `model` | `xgboost` | Untuned `XGBRegressor` baseline using raw-count squared-error regression. |
+| `model` | `negative_binomial` | Project negative-binomial count regressor. |
+| `experiment` | `xgboost_yearly_poc` | Temporal XGBoost POC with logarithmic count-based sample weighting. |
+| `experiment` | `negative_binomial_yearly_poc` | Temporal negative-binomial POC without weighting; drops incomplete feature rows. |
 
 `configs/modeling/config.yaml` composes one dataset configuration and one
 training configuration by default. Split and model configurations are optional
@@ -196,6 +231,12 @@ Run the weighted yearly POC with:
 uv run python scripts/train.py experiment=xgboost_yearly_poc
 ```
 
+Run the negative-binomial yearly POC with:
+
+```bash
+uv run python scripts/train.py experiment=negative_binomial_yearly_poc
+```
+
 If `training.weighting.enabled=true`, it must also accept:
 
 ```python
@@ -268,3 +309,31 @@ available monthly feature values within each target year:
 ```bash
 uv run python scripts/preprocess_yearly_poc.py
 ```
+
+`configs/preprocessing/yearly_poc.yaml` controls the POC time range, selected
+feature preprocessors, input locations, and output location:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `end_year` | `2025` | Last included target year. |
+| `years` | `4` | Number of inclusive years ending at `end_year`. |
+| `features` | `null` | Feature preprocessors to run; `null` selects all registered preprocessors. |
+| `exclude` | `[]` | Registered preprocessors to omit when `features` is `null`. |
+| `sources` | See YAML | Project-relative source paths for targets and each feature source. |
+| `output_dir` | `data/preprocessed` | Directory receiving the generated Parquet file. |
+
+For example, rebuild only demographic and environmental features for 2022--2025:
+
+```bash
+uv run python scripts/preprocess_yearly_poc.py features='[density,gdp,population,urban_rural,environment]'
+```
+
+Override the time range for one run without editing the YAML file:
+
+```bash
+uv run python scripts/preprocess_yearly_poc.py end_year=2024 years=3
+```
+
+Source and output paths are relative to the repository root unless absolute.
+The output file must not already exist; choose a different `output_dir` when
+creating an additional dataset.

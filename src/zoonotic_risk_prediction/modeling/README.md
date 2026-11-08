@@ -5,9 +5,10 @@ case-count model. A run combines one dataset configuration, one split
 configuration, and one model configuration. Comparisons between models, splits,
 or datasets use separate runs.
 
-The pipeline is intentionally generic. It currently has no production model,
-splitter, or evaluation-metric implementation. Add those through Hydra
-configuration and, when needed, small reusable Python components.
+The pipeline is intentionally generic. The current components are
+proof-of-concept implementations, not production modeling choices. Add future
+models, splitters, and metric implementations through Hydra configuration and,
+when needed, small reusable Python components.
 
 ## Package Layout
 
@@ -15,6 +16,7 @@ configuration and, when needed, small reusable Python components.
 modeling/
 ├── data.py          # Load Parquet data and separate features, target, metadata
 ├── splitting.py     # Split contracts and split-result validation
+├── temporal_split.py # Temporal holdout splitter for the yearly POC
 ├── weighting.py     # Logarithmic case-count sample weights
 ├── training.py      # Generic fit and predict helpers
 ├── evaluation.py    # Build row-level prediction frames; metrics are deferred
@@ -22,6 +24,19 @@ modeling/
 ├── pipeline.py      # run_training(cfg) orchestration
 └── README.md        # This guide
 ```
+
+## Current POC Components
+
+The generic pipeline currently runs these proof-of-concept components:
+
+| Configuration group | Name | Component |
+| --- | --- | --- |
+| `split` | `temporal` | `TemporalSplitter`, which trains before `test_year` and tests from that year onward. |
+| `model` | `xgboost` | Direct `xgboost.XGBRegressor` baseline. |
+| `model` | `negative_binomial` | Project `NegativeBinomialRegressor`; see the [model guide](../models/README.md). |
+
+The [configuration guide](../../../configs/README.md) is the source of truth
+for selecting these components, their settings, and runnable commands.
 
 ## Data Contract
 
@@ -101,12 +116,15 @@ outputs/train/<date>/<time>/
 ├── .hydra/               # Composed Hydra configuration
 ├── model.joblib          # Serialized fitted model
 ├── feature_names.json    # Required feature names in input order
-└── predictions.parquet   # Metadata, target, prediction, partition
+├── predictions.parquet   # Metadata, target, prediction, partition
+└── train.log             # Hydra and training log output
 ```
 
 `predictions.parquet` has a `partition` column containing `train`, `test`, or
 `validation`. Metrics are intentionally not implemented yet; use the saved
-predictions to develop and validate the future metric design.
+predictions in the evaluation notebooks to develop and validate metric
+definitions. See [outputs/README.md](../../../outputs/README.md) for artifact
+details and the shared evaluation outputs.
 
 ## Add A Splitter
 
@@ -172,14 +190,13 @@ that adapter as the Hydra `_target_`. Weighted runs additionally require
 
 ## Run A Configured Experiment
 
-After adding a splitter and model configuration, run:
+Run an explicitly selected splitter and model with:
 
 ```bash
 uv run python scripts/train.py split=<split-name> model=<model-name>
 ```
 
-For example, if `configs/modeling/split/temporal.yaml` and
-`configs/modeling/model/xgboost.yaml` exist:
+For example, run unweighted XGBoost with the temporal split:
 
 ```bash
 uv run python scripts/train.py split=temporal model=xgboost
@@ -192,11 +209,17 @@ The named, weighted yearly POC is configured as
 uv run python scripts/train.py experiment=xgboost_yearly_poc
 ```
 
+The negative-binomial yearly POC is configured as:
+
+```bash
+uv run python scripts/train.py experiment=negative_binomial_yearly_poc
+```
+
 Use Hydra overrides to change settings for one run without editing YAML:
 
 ```bash
 uv run python scripts/train.py split=temporal model=xgboost training.weighting.enabled=true training.weighting.alpha=1.0
 ```
 
-Before a concrete model and splitter are added, the training command correctly
-fails with a message that those configurations are required.
+See [configs/README.md](../../../configs/README.md) for the complete list of
+current configurations and overrides.

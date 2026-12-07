@@ -21,6 +21,31 @@ overrides.
 | `environment.py` | Converts ERA5 monthly environmental data into regional monthly features. |
 | `combine.py` | Selects preprocessors, validates their keys, joins features to targets, and writes Parquet datasets. |
 
+## Country-level environmental features
+
+`preprocess_environment_country(source, end_year, years)` first runs the existing
+monthly NUTS-3 environmental preprocessing and then aggregates its results to
+`country_id | year | month`. Country codes and full region areas come from the
+NUTS 2021 boundary reference; Switzerland (`CH`) and the UK (`UK`) are excluded.
+Areas are calculated geodesically, including the full geometry of each region.
+
+Each of `t2m`, `d2m`, `tp`, `swvl1`, `swvl2`, `si10`, `e`, `ro`, `tcc`, and
+`sp` has an `<variable>_area_mean` column: the sum of each valid regional mean
+times its area, divided by the area of regions with valid values. Temperature
+and precipitation also have `<variable>_region_min` and
+`<variable>_region_max`, the smallest and largest **regional monthly means**;
+these are neither individual grid-point extremes nor daily extremes. Values
+retain the ERA5 source units.
+
+This reuses the regional pipeline's cleaning and nearest-point fallback. In
+particular, it removes grid-point rows missing any selected variable before
+forming regional means. Regions supplied by the fallback receive their full
+area weight, even where the ERA5 extent only partly covers a region. The
+country aggregator warns about unmatched regions; it does not invent values for
+countries outside the reference. It does not currently report country-level
+coverage. The output is indexed by the observation month and is not yet shifted
+to any forecast horizon.
+
 ## Yearly POC Flow
 
 ```text

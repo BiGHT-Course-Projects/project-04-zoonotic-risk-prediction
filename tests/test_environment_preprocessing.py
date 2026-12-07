@@ -192,3 +192,105 @@ def test_preprocessing_cleans_maps_fills_missing_regions_and_averages(
     assert "OUTSIDE" not in filled.get_column("nuts_id").to_list()
     # Filling already-covered regions must leave every row unchanged.
     assert environment._fill_missing_nuts3(filled).to_dicts() == filled.to_dicts()
+
+
+def test_country_aggregation_weights_regional_means_and_retains_periods(caplog) -> None:
+    """Weight regional values by area and warn about unmatched regions."""
+    areas = pl.DataFrame(
+        {
+            "nuts_id": ["AA1", "AA2", "AA3", "BB1", "CH1", "UK1"],
+            "country_id": ["AA", "AA", "AA", "BB", "CH", "UK"],
+            "area_km2": [100.0, 200.0, 100.0, 20.0, 10.0, 10.0],
+        }
+    )
+    regional = pl.DataFrame(
+        {
+            "nuts_id": ["AA1", "AA2", "AA3", "AA1", "BB1", "CH1", "UK1", "UNKNOWN"],
+            "year": [2020] * 8,
+            "month": [1, 1, 1, 2, 1, 1, 1, 1],
+            **{
+                name: [10.0, 14.0, 18.0, 5.0, 20.0, 1.0, 1.0, 1.0]
+                for name in environment.VARIABLES
+            },
+        }
+    ).with_columns(pl.Series("d2m", [None, 14.0, 18.0, None, 20.0, 1.0, 1.0, 1.0]))
+
+    result = environment._aggregate_environment_to_country(regional, areas)
+
+    assert result.select("country_id", "year", "month").rows() == [
+        ("AA", 2020, 1),
+        ("AA", 2020, 2),
+        ("BB", 2020, 1),
+    ]
+    january = result.row(0, named=True)
+    assert january["t2m_area_mean"] == pytest.approx(14.0)
+    assert january["t2m_region_min"] == 10.0
+    assert january["t2m_region_max"] == 18.0
+    assert january["tp_region_min"] == 10.0
+    assert january["tp_region_max"] == 18.0
+    assert january["d2m_area_mean"] == pytest.approx((14 * 200 + 18 * 100) / 300)
+    assert result.row(1, named=True)["d2m_area_mean"] is None
+    assert len(result.columns) == 17
+    assert "no region-to-country mapping" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "areas, message",
+    [
+        (
+            pl.DataFrame({"nuts_id": ["A"], "country_id": ["AA"], "area_km2": [0.0]}),
+            "positive finite",
+        ),
+        (
+            pl.DataFrame({"nuts_id": ["A"], "country_id": [None], "area_km2": [1.0]}),
+            "country code",
+        ),
+    ],
+)
+def test_country_aggregation_rejects_invalid_reference(
+    areas: pl.DataFrame, message: str
+) -> None:
+    regional = _weather_rows([6.5], [1], [280.0]).with_columns(
+        pl.lit("A").alias("nuts_id")
+    )
+    with pytest.raises(ValueError, match=message):
+        environment._aggregate_environment_to_country(regional, areas)
+
+
+def test_region_areas_use_reference_country_and_geodesic_area(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    regions = gpd.GeoDataFrame(
+        {"NUTS_ID": ["REGION_A"], "CNTR_CODE": ["EL"]},
+        geometry=[box(0, 45, 1, 46)],
+        crs=4326,
+    )
+    monkeypatch.setattr(environment, "_load_nuts3_regions", lambda: regions)
+    result = environment._region_country_areas()
+    assert result.select("nuts_id", "country_id").row(0) == ("REGION_A", "EL")
+    assert 8000 < result["area_km2"].item() < 9000
+
+
+def test_country_preprocessor_reuses_regional_preprocessor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    regional = _weather_rows([6.5], [1], [280.0]).with_columns(
+        pl.lit("A").alias("nuts_id")
+    )
+    areas = pl.DataFrame({"nuts_id": ["A"], "country_id": ["AA"], "area_km2": [10.0]})
+    calls = []
+
+    def preprocess(source: Path, end_year: int, years: int) -> pl.DataFrame:
+        calls.append((source, end_year, years))
+        return regional
+
+    monkeypatch.setattr(environment, "preprocess_environment", preprocess)
+    monkeypatch.setattr(environment, "_region_country_areas", lambda: areas)
+    result = environment.preprocess_environment_country(Path("test.nc"), 2020, 1)
+    assert calls == [(Path("test.nc"), 2020, 1)]
+    assert result.select("country_id", "year", "month", "t2m_area_mean").row(0) == (
+        "AA",
+        2020,
+        1,
+        280.0,
+    )

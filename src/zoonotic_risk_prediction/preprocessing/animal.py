@@ -14,6 +14,7 @@ from pathlib import Path
 import polars as pl
 from tqdm import tqdm
 
+from zoonotic_risk_prediction.constants import EXCLUDED_COUNTRIES
 from zoonotic_risk_prediction.geo.nuts3 import _load_nuts3_ids
 from zoonotic_risk_prediction.paths import GBIF_ANIMAL_FILENAMES
 
@@ -301,3 +302,25 @@ def preprocess_animal(
     result = panel.sort(_KEYS)
     tqdm.write(f"Animal preprocessing finished: {result.height:,} region-month rows.")
     return result
+
+
+def preprocess_animal_country(source: Path, end_year: int, years: int) -> pl.DataFrame:
+    """Sum counts and average regional presence by country and target month.
+
+    Presence is the fraction of NUTS3 regions with a retained observation.
+    Both features retain the existing one-month lag.
+    """
+    regional = preprocess_animal(source, end_year, years)
+    features = [column for column in regional.columns if column not in _KEYS]
+    return (
+        regional.with_columns(pl.col("nuts_id").str.slice(0, 2).alias("country_id"))
+        .filter(~pl.col("country_id").is_in(EXCLUDED_COUNTRIES))
+        .group_by("country_id", "year", "month")
+        .agg(
+            pl.col(column).mean()
+            if column.endswith("_observed_present_lag1")
+            else pl.col(column).sum()
+            for column in features
+        )
+        .sort("country_id", "year", "month")
+    )

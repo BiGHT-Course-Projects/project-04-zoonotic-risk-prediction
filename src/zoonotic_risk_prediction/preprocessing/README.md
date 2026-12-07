@@ -46,6 +46,18 @@ countries outside the reference. It does not currently report country-level
 coverage. The output is indexed by the observation month and is not yet shifted
 to any forecast horizon.
 
+## Country-level animal features
+
+`preprocess_animal_country(source, end_year, years)` runs the existing NUTS-3
+preprocessor, then sums observation-record counts across each country's regions
+for each target month. The first two characters of each NUTS-3 ID identify the
+country; Switzerland (`CH`) and the UK (`UK`) are excluded. Species remain
+separate. Country presence is the mean of the regional presence indicators,
+that is, the fraction of NUTS-3 regions with a retained observation. Regions
+are equally weighted. A zero means no retained observation, not biological absence. The
+existing one-month lag is preserved: each target month uses records from the
+previous month, including December for January.
+
 ## Yearly POC Flow
 
 ```text

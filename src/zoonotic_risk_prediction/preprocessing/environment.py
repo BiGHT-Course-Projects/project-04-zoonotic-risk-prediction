@@ -14,14 +14,13 @@ from pyproj import Geod
 from shapely import orient_polygons
 from shapely.geometry import box
 
-from zoonotic_risk_prediction.constants import EUROPE_BOUNDS
+from zoonotic_risk_prediction.constants import EUROPE_BOUNDS, EXCLUDED_COUNTRIES
 from zoonotic_risk_prediction.geo.nuts3 import (
     _load_nuts3_regions,
     get_nuts3_id_from_coordinates,
 )
 
 VARIABLES = ["t2m", "d2m", "tp", "swvl1", "swvl2", "si10", "e", "ro", "tcc", "sp"]
-EXCLUDED_COUNTRIES = ("CH", "UK")
 _LOGGER = logging.getLogger(__name__)
 
 

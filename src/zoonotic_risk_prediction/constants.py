@@ -1,4 +1,5 @@
 EUROPE_BOUNDS = (-25, 34, 40, 72)
+EXCLUDED_COUNTRIES = ("CH", "UK")
 
 GAUL_TO_NUTS3_2021 = {
     # Serbia

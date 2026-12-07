@@ -46,6 +46,28 @@ countries outside the reference. It does not currently report country-level
 coverage. The output is indexed by the observation month and is not yet shifted
 to any forecast horizon.
 
+## Country-level demographic features
+
+`preprocess_demographics_country(world_bank_source, density_source, gdp_source,
+urban_rural_source, end_year, years)` combines local World Bank JSON snapshots
+with existing Eurostat regional preprocessors. It returns one row per European
+country, year, and month, including Türkiye, and excludes `CH` and `UK`.
+National density, GDP per capita, and population age groups use exactly the
+World Bank value from Y-1, repeated across the target year's months; an absent
+value remains null. National density and the three age groups use `log1p`.
+National GDP per capita is in current US dollars.
+
+Regional density and GDP min/max are calculated from the existing NUTS-3
+outputs. They retain those functions' Y-5 through Y-1 averages, including
+`log1p` for density. Regional GDP is in euros per inhabitant, unlike national
+GDP. Regional outputs before 2013 are null because the existing historical
+NUTS-edition schedule starts in 2008. The static urban-rural index averages
+region scores (urban 1, intermediate 0.5, rural 0) weighted by full NUTS-3
+area. Regional summaries use available values; incomplete coverage can affect
+their results. World Bank Y-1 observations can be released after the start of
+the target year, and the static NUTS 2021 classification is also used for
+earlier years. These features do not guarantee real-time data availability.
+
 ## Country-level animal features
 
 `preprocess_animal_country(source, end_year, years)` runs the existing NUTS-3

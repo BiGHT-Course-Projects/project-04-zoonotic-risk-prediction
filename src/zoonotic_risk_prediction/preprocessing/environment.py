@@ -10,13 +10,12 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 import xarray as xr
-from pyproj import Geod
-from shapely import orient_polygons
 from shapely.geometry import box
 
 from zoonotic_risk_prediction.constants import EUROPE_BOUNDS, EXCLUDED_COUNTRIES
 from zoonotic_risk_prediction.geo.nuts3 import (
     _load_nuts3_regions,
+    _region_country_areas,
     get_nuts3_id_from_coordinates,
 )
 
@@ -131,32 +130,6 @@ def preprocess_environment(source: Path, end_year: int, years: int) -> pl.DataFr
     data = _fill_missing_nuts3(data)
     data = _average_by_nuts3(data)
     return data
-
-
-def _region_country_areas() -> pl.DataFrame:
-    """Return NUTS 2021 region country codes and full geodesic areas in km²."""
-    regions = _load_nuts3_regions()
-    required = {"NUTS_ID", "CNTR_CODE", "geometry"}
-    if missing := required.difference(regions.columns):
-        raise ValueError(f"NUTS3 reference is missing columns: {sorted(missing)}")
-    if regions.crs is None:
-        raise ValueError("NUTS3 reference is missing a coordinate reference system")
-    regions = regions.to_crs("EPSG:4326")
-    geod = Geod(ellps="WGS84")
-    rows = []
-    for region_id, country, geometry in regions[
-        ["NUTS_ID", "CNTR_CODE", "geometry"]
-    ].itertuples(index=False, name=None):
-        if geometry is None or geometry.is_empty:
-            area = None
-        else:
-            area = geod.geometry_area_perimeter(orient_polygons(geometry))[0] / 1e6
-        rows.append((region_id, country, area))
-    return pl.DataFrame(
-        rows,
-        schema={"nuts_id": pl.String, "country_id": pl.String, "area_km2": pl.Float64},
-        orient="row",
-    )
 
 
 def _aggregate_country_values(mapped: pl.DataFrame) -> pl.DataFrame:

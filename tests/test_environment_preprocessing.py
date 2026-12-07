@@ -265,7 +265,9 @@ def test_region_areas_use_reference_country_and_geodesic_area(
         geometry=[box(0, 45, 1, 46)],
         crs=4326,
     )
-    monkeypatch.setattr(environment, "_load_nuts3_regions", lambda: regions)
+    from zoonotic_risk_prediction.geo import nuts3
+
+    monkeypatch.setattr(nuts3, "_load_nuts3_regions", lambda: regions)
     result = environment._region_country_areas()
     assert result.select("nuts_id", "country_id").row(0) == ("REGION_A", "EL")
     assert 8000 < result["area_km2"].item() < 9000

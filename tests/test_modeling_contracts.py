@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import joblib
 import numpy as np
@@ -29,8 +30,9 @@ class _MeanRegressor:
         return np.full(features.shape[0], self.mean)
 
 
+@pytest.mark.parametrize("tracking_enabled", [False, True])
 def test_training_pipeline_loads_trains_and_saves_artifacts(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tracking_enabled: bool
 ) -> None:
     input_path = tmp_path / "input.parquet"
     pl.DataFrame(
@@ -51,6 +53,13 @@ def test_training_pipeline_loads_trains_and_saves_artifacts(
 
     splitter = FixedSplitter()
     model = _MeanRegressor()
+    run = MagicMock()
+    run.summary = {}
+    init = MagicMock()
+    init.return_value.__enter__.return_value = run
+    monkeypatch.setattr("zoonotic_risk_prediction.modeling.pipeline.wandb.init", init)
+    image = MagicMock(side_effect=["actual_plot", "residual_plot", "metrics_plot"])
+    monkeypatch.setattr("zoonotic_risk_prediction.modeling.pipeline.wandb.Image", image)
     monkeypatch.setattr(
         "zoonotic_risk_prediction.modeling.pipeline.instantiate",
         lambda config: splitter if config.kind == "split" else model,
@@ -67,10 +76,52 @@ def test_training_pipeline_loads_trains_and_saves_artifacts(
             "model": {"kind": "model"},
             "training": {"weighting": {"enabled": True, "alpha": 1.0}},
             "output_dir": str(output_dir),
+            "tracking": {
+                "enabled": tracking_enabled,
+                "entity": "ai4gh-zoonotic",
+                "project": "test-project",
+            },
         }
     )
 
     assert run_training(config) == output_dir
+    if tracking_enabled:
+        init.assert_called_once()
+        assert init.call_args.kwargs["entity"] == "ai4gh-zoonotic"
+        assert init.call_args.kwargs["config"]["model"] == {"kind": "model"}
+        run.log.assert_called_once()
+        logged = run.log.call_args.args[0]
+        assert set(logged) == {
+            "metrics",
+            "metrics_overview",
+            "test/actual_vs_predicted",
+            "test/residuals_vs_actual",
+        }
+        assert logged["test/actual_vs_predicted"] == "actual_plot"
+        assert logged["test/residuals_vs_actual"] == "residual_plot"
+        assert logged["metrics_overview"] == "metrics_plot"
+        assert logged["metrics"].columns == [
+            "partition",
+            "mae",
+            "rmse",
+            "bias",
+            "r2",
+            "nonzero_mae",
+            "count",
+            "nonzero_count",
+        ]
+        assert logged["metrics"].data == [
+            ["train", 0.5, 0.5, 0.0, 0.0, 0.5, 2, 1],
+            ["test", 1.5, 1.5, -1.5, None, 1.5, 1, 1],
+        ]
+        assert run.summary["train/mae"] == 0.5
+        assert run.summary["test/rmse"] == 1.5
+        assert "test/r2" not in run.summary
+        assert image.call_count == 3
+        init.return_value.__exit__.assert_called_once()
+    else:
+        init.assert_not_called()
+        image.assert_not_called()
     assert model.fitted_weights is not None
     np.testing.assert_allclose(model.fitted_weights, [1.0, 1 + np.log(2)])
     assert json.loads((output_dir / "feature_names.json").read_text()) == ["feature"]
@@ -98,3 +149,58 @@ def test_training_pipeline_loads_trains_and_saves_artifacts(
             "partition": "test",
         },
     ]
+
+
+def test_tracking_logs_monthly_predictions_by_country_and_partition(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    input_path = tmp_path / "monthly.parquet"
+    pl.DataFrame(
+        {
+            "country_id": ["FR", "FR", "DE", "FR"],
+            "year": [2023, 2024, 2024, 2025],
+            "month": [1, 2, 1, 1],
+            "target": [1.0, 2.0, 3.0, 4.0],
+            "feature": [1.0, 2.0, 3.0, 4.0],
+        }
+    ).write_parquet(input_path)
+
+    class FixedSplitter:
+        def split(self, dataset: TabularDataset) -> SplitIndices:
+            return SplitIndices(
+                train=np.array([0]),
+                validation=np.array([1, 2]),
+                test=np.array([3]),
+            )
+
+    monkeypatch.setattr(
+        "zoonotic_risk_prediction.modeling.pipeline.instantiate",
+        lambda config: FixedSplitter() if config.kind == "split" else _MeanRegressor(),
+    )
+    run = MagicMock()
+    init = MagicMock()
+    init.return_value.__enter__.return_value = run
+    monkeypatch.setattr("zoonotic_risk_prediction.modeling.pipeline.wandb.init", init)
+    monkeypatch.setattr(
+        "zoonotic_risk_prediction.modeling.pipeline.wandb_image", lambda fig: "image"
+    )
+    config = OmegaConf.create(
+        {
+            "data": {
+                "input_path": str(input_path),
+                "target_column": "target",
+                "metadata_columns": ["country_id", "year", "month"],
+            },
+            "split": {"kind": "split"},
+            "model": {"kind": "model"},
+            "training": {"weighting": {"enabled": False}},
+            "output_dir": str(tmp_path / "out"),
+            "tracking": {"enabled": True, "entity": "team", "project": "project"},
+        }
+    )
+    run_training(config)
+    logged = run.log.call_args.args[0]
+    assert logged["test/monthly_predictions/FR"] == "image"
+    assert logged["validation/monthly_predictions/FR"] == "image"
+    assert logged["validation/monthly_predictions/DE"] == "image"
+    assert "train/monthly_predictions/FR" not in logged

@@ -8,6 +8,11 @@ defaults:
 
 output_dir: ${hydra:runtime.output_dir}
 
+tracking:
+  enabled: false
+  entity: ai4gh-zoonotic
+  project: zoonotic-risk-prediction
+
 hydra:
   run:
     dir: outputs/train/${now:%Y-%m-%d}/${now:%H-%M-%S}

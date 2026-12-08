@@ -25,6 +25,31 @@ uv run python scripts/train.py experiment=negative_binomial_yearly_poc
 Training artifacts, including the resolved configuration, model, and
 predictions, are written to `outputs/train/<date>/<time>/`.
 
+## Weights & Biases tracking
+
+W&B is installed with `uv sync`, but tracking is disabled by default. To upload
+a run, first join the `ai4gh-zoonotic` W&B team and authenticate once with
+`uv run wandb login`. Then run, for example:
+
+```bash
+uv run python scripts/train.py experiment=xgboost_yearly_poc tracking.enabled=true
+```
+
+The run is logged to the `zoonotic-risk-prediction` project by default; override
+`tracking.project` if your W&B project has a different name. The pipeline logs
+the resolved Hydra configuration, final scalar metrics in the run summary, a
+metrics table with one row per partition, and actual
+vs. predicted and residual plots for test and any validation partition. The
+plots display individual observations, so check that sharing them with your W&B
+team is permitted. When metadata includes `country_id`, `year`, and `month`,
+per-country monthly prediction plots are also logged for test and validation.
+These require one row per country and month in each partition. The current yearly
+configuration does not contain monthly metadata, so it will not generate them.
+Model and prediction files remain local and are not uploaded
+as W&B artifacts. Configuration values are sent to W&B, so do not include
+secrets in them. The current temporal split has no validation partition; avoid
+using test results to repeatedly tune models.
+
 ## Layout
 
 ```text

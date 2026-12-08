@@ -1,13 +1,19 @@
 """Run a configured tabular training experiment."""
 
 from pathlib import Path
+from typing import Any, cast
 
 import polars as pl
 from hydra.utils import instantiate
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
+from wandb.sdk.wandb_run import Run
 
+import wandb
 from zoonotic_risk_prediction.modeling.data import load_tabular_dataset, to_model_arrays
-from zoonotic_risk_prediction.modeling.evaluation import prediction_frame
+from zoonotic_risk_prediction.modeling.evaluation import (
+    prediction_frame,
+    regression_metrics,
+)
 from zoonotic_risk_prediction.modeling.persistence import (
     save_feature_names,
     save_model,
@@ -15,6 +21,11 @@ from zoonotic_risk_prediction.modeling.persistence import (
 )
 from zoonotic_risk_prediction.modeling.splitting import split_dataset
 from zoonotic_risk_prediction.modeling.training import fit_regressor, predict_regressor
+from zoonotic_risk_prediction.modeling.visualization import (
+    actual_vs_predicted,
+    residuals_vs_actual,
+    wandb_image,
+)
 from zoonotic_risk_prediction.modeling.weighting import log_count_sample_weights
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -38,6 +49,19 @@ def _required_config(cfg: DictConfig, name: str) -> DictConfig:
 
 def run_training(cfg: DictConfig) -> Path:
     """Load data, split, fit, predict, and persist one configured experiment."""
+    tracking = cfg.get("tracking")
+    if tracking is not None and tracking.enabled:
+        with wandb.init(
+            entity=str(tracking.entity),
+            project=str(tracking.project),
+            config=cast(dict[str, Any], OmegaConf.to_container(cfg, resolve=True)),
+        ) as run:
+            return _run_training(cfg, run)
+    return _run_training(cfg)
+
+
+def _run_training(cfg: DictConfig, run: Run | None = None) -> Path:
+    """Execute training and optionally log final partition metrics."""
     data_config = _required_config(cfg, "data")
     split_config = _required_config(cfg, "split")
     model_config = _required_config(cfg, "model")
@@ -60,29 +84,63 @@ def run_training(cfg: DictConfig) -> Path:
         instantiate(model_config), train_features, train_target, sample_weight=weights
     )
 
-    frames: list[pl.DataFrame] = []
-    for partition, indices in (("train", split.train), ("test", split.test)):
-        features, _ = to_model_arrays(dataset, indices)
-        frames.append(
-            prediction_frame(
-                dataset, indices, predict_regressor(model, features), partition
-            )
-        )
+    partitions = {"train": split.train, "test": split.test}
     if split.validation is not None:
-        validation_features, _ = to_model_arrays(dataset, split.validation)
-        frames.append(
-            prediction_frame(
-                dataset,
-                split.validation,
-                predict_regressor(model, validation_features),
-                "validation",
-            )
-        )
+        partitions["validation"] = split.validation
+
+    frames = {}
+    for partition, indices in partitions.items():
+        features, _ = to_model_arrays(dataset, indices)
+        predictions = predict_regressor(model, features)
+        frames[partition] = prediction_frame(dataset, indices, predictions, partition)
 
     output_dir = _project_path(str(cfg.output_dir))
     save_model(model, output_dir / "model.joblib")
     save_feature_names(dataset.feature_names, output_dir / "feature_names.json")
     save_predictions(
-        pl.concat(frames, how="vertical"), output_dir / "predictions.parquet"
+        pl.concat(list(frames.values()), how="vertical"),
+        output_dir / "predictions.parquet",
     )
+
+    if run is not None:
+        _log_evaluation(run, frames, str(data_config.target_column))
+
     return output_dir
+
+
+def _log_evaluation(
+    run: Run, frames: dict[str, pl.DataFrame], target_column: str
+) -> None:
+    """Log a metrics table and two diagnostic plots."""
+    rows = [
+        {
+            "partition": partition,
+            **regression_metrics(
+                frame[target_column].to_numpy(),
+                frame["prediction"].to_numpy(),
+            ),
+        }
+        for partition, frame in frames.items()
+    ]
+    metrics = pl.DataFrame(rows)
+
+    plot_split = "validation" if "validation" in frames else "test"
+    frame = frames[plot_split]
+    actual = frame[target_column].to_numpy()
+    predicted = frame["prediction"].to_numpy()
+
+    table = wandb.Table(columns=[])
+    for column in metrics.columns:
+        table.add_column(column, metrics[column].to_list(), optional=True)
+
+    run.log(
+        {
+            "metrics": table,
+            f"{plot_split}/actual_vs_predicted": wandb_image(
+                actual_vs_predicted(actual, predicted)
+            ),
+            f"{plot_split}/residuals_vs_actual": wandb_image(
+                residuals_vs_actual(actual, predicted)
+            ),
+        }
+    )

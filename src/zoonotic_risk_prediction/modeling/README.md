@@ -19,7 +19,8 @@ modeling/
 ├── temporal_split.py # Temporal holdout splitter for the yearly POC
 ├── weighting.py     # Logarithmic case-count sample weights
 ├── training.py      # Generic fit and predict helpers
-├── evaluation.py    # Build row-level prediction frames; metrics are deferred
+├── evaluation.py    # Regression metrics and row-level prediction frames
+├── visualization.py # Actual vs predicted and residual plots
 ├── persistence.py   # Save models, feature names, and predictions
 ├── pipeline.py      # run_training(cfg) orchestration
 └── README.md        # This guide
@@ -121,10 +122,15 @@ outputs/train/<date>/<time>/
 ```
 
 `predictions.parquet` has a `partition` column containing `train`, `test`, or
-`validation`. Metrics are intentionally not implemented yet; use the saved
-predictions in the evaluation notebooks to develop and validate metric
-definitions. See [outputs/README.md](../../../outputs/README.md) for artifact
-details and the shared evaluation outputs.
+`validation`. When W&B tracking is enabled, the pipeline logs final scalar
+metrics in the run summary and a table with MAE, RMSE, bias
+(predicted minus actual), observation and positive-target counts, nonzero-case
+MAE, and R² for each available partition. Nonzero-case MAE is omitted when no
+targets are positive; R² is omitted for fewer than two observations or constant
+targets. Actual-vs-predicted and residual plots are logged for test and any
+validation partition and show individual observations. See the
+[configuration guide](../../../configs/README.md) for setup and
+[outputs/README.md](../../../outputs/README.md) for artifact details.
 
 ## Add A Splitter
 

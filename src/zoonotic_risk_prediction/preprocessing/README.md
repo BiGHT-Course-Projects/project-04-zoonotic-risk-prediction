@@ -1,10 +1,10 @@
 # Preprocessing
 
 This package transforms raw target and feature sources into tabular datasets
-for model training. The yearly proof of concept is run with:
+for model training. The country-month pipeline is run with:
 
 ```bash
-uv run python scripts/preprocess_yearly_poc.py
+uv run python scripts/preprocess_monthly.py
 ```
 
 See the [script guide](../../../scripts/README.md) for commands and
@@ -51,11 +51,13 @@ years. The same seeded 2/3 replacements are used for targets and their history.
 
 ## Country-level environmental features
 
-`preprocess_environment_country(source, end_year, years)` first runs the existing
-monthly NUTS-3 environmental preprocessing and then aggregates its results to
-`country_id | year | month`. Country codes and full region areas come from the
-NUTS 2021 boundary reference; Switzerland (`CH`) and the UK (`UK`) are excluded.
-Areas are calculated geodesically, including the full geometry of each region.
+`preprocess_environment(source, end_year, years)` produces regional means with
+a one-month lag: January 2020 uses December 2019 observations. It loads the
+preceding year as needed. `preprocess_environment_country(...)` aggregates
+these lagged regional values to `country_id | year | month`. Country codes and
+full region areas come from the NUTS 2021 boundary reference; Switzerland (`CH`)
+and the UK (`UK`) are excluded. Areas are calculated geodesically, including
+the full geometry of each region.
 
 Each of `t2m`, `d2m`, `tp`, `swvl1`, `swvl2`, `si10`, `e`, `ro`, `tcc`, and
 `sp` has an `<variable>_area_mean` column: the sum of each valid regional mean
@@ -67,12 +69,14 @@ retain the ERA5 source units.
 
 This reuses the regional pipeline's cleaning and nearest-point fallback. In
 particular, it removes grid-point rows missing any selected variable before
-forming regional means. Regions supplied by the fallback receive their full
-area weight, even where the ERA5 extent only partly covers a region. The
+forming regional means. The fallback identifies regions without a mapped point
+over the requested period, not separately for each month; a region can therefore
+still be missing in individual months, and assignments can depend on the period.
+Regions supplied by the fallback receive their full area weight, even where the
+ERA5 extent only partly covers a region. The
 country aggregator warns about unmatched regions; it does not invent values for
 countries outside the reference. It does not currently report country-level
-coverage. The output is indexed by the observation month and is not yet shifted
-to any forecast horizon.
+coverage. Missing previous-month observations remain missing.
 
 ## Country-level demographic features
 
@@ -108,6 +112,29 @@ are equally weighted. A zero means no retained observation, not biological absen
 existing one-month lag is preserved: each target month uses records from the
 previous month, including December for January.
 
+## Country-month combination
+
+Run the monthly preprocessing pipeline with:
+
+```bash
+uv run python scripts/preprocess_monthly.py end_year=2020 years=1 horizon_months=1
+```
+
+The target years, `horizon_months`, `target_seed`, feature selection, and source
+paths are configured in `configs/preprocessing/monthly.yaml`. The human-case
+preprocessor provides the target and its horizon-aligned history features.
+Environment and animal observations have a one-month baseline lag; demographic
+features use preceding years. Their rows are shifted by `horizon_months - 1`
+before joining on country and target month. The
+combiner loads earlier feature years where needed. `same_month_last_year_cases`
+remains relative to the target month and is not shifted again.
+
+The Parquet output includes the target date (`year`, `month`) and prediction
+origin (`origin_year`, `origin_month`). Treat all four date columns and
+`country_id` as metadata when configuring the model. Rows with no available
+human or selected feature values are removed; individual missing features are
+preserved. The output name records the period, horizon, seed and selection.
+
 ## Yearly POC Flow
 
 ```text
@@ -139,8 +166,9 @@ data/preprocessed/features_yearly_poc_<period>_<features>.parquet
 ## Yearly POC Contract
 
 The yearly POC combines annual targets with selected monthly features. Monthly
-feature values are averaged within each `nuts_id` and `year`, then left-joined
-to the target table. The resulting dataset contains:
+feature values are averaged within each `nuts_id` and labelled target year,
+then left-joined to the target table. Environment and animal rows already use
+the previous month's observations. The resulting dataset contains:
 
 ```text
 nuts_id | year | target | <numeric feature columns>
@@ -161,8 +189,8 @@ leakage-safe prospective forecasting dataset.
 
 ## Geographic and Target Assumptions
 
-Feature data are aligned to NUTS-3 identifiers. Historical demographic data
-may require conversion between NUTS editions; see the
+Country-month output uses country identifiers; the yearly POC uses NUTS-3
+identifiers. Historical demographic data may require conversion between NUTS editions; see the
 [geographic utilities](../geo/README.md). Switzerland and the United Kingdom
 are excluded from ECDC NUTS-3 target zero-filling because the source does not
 provide surveillance coverage at that level. See the [data guide](../../../data/README.md)
@@ -172,12 +200,10 @@ for source setup and provenance.
 
 1. Implement a function with the `Preprocessor` signature in `combine.py`:
    `function(source_path, end_year, years) -> polars.DataFrame`.
-2. Return a frame with unique, non-null `nuts_id`, `year`, and `month` keys and
+2. Return a frame with unique, non-null `country_id`, `year`, and `month` keys and
    one or more numeric feature columns.
-3. Register the function in `_preprocessors()` in
-   `scripts/preprocess_yearly_poc.py`.
-4. Add its source path to `configs/preprocessing/yearly_poc.yaml` and write
+3. Register the function in `scripts/preprocess_monthly.py`.
+4. Add its source path to `configs/preprocessing/monthly.yaml` and write
    focused tests.
 
-For the yearly output, the preprocessor's monthly values are averaged over the
-available months in each region-year.
+Monthly features should follow the one-month baseline used by the combiner.

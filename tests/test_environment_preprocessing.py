@@ -7,7 +7,8 @@ import pytest
 import xarray as xr
 from shapely.geometry import box
 
-from zoonotic_risk_prediction.preprocessing import environment
+from zoonotic_risk_prediction.preprocessing import environment, human_cases
+from zoonotic_risk_prediction.preprocessing.combine import combine_features
 
 
 def _write_netcdf(path: Path, times: list[str], values: np.ndarray) -> None:
@@ -146,8 +147,10 @@ def test_preprocessing_cleans_maps_fills_missing_regions_and_averages(
     source = tmp_path / "environment.nc"
     _write_netcdf(
         source,
-        ["2020-01-01", "2020-02-01"],
-        np.array([[[999.0, 280.0, 284.0]], [[999.0, np.nan, 294.0]]]),
+        ["2019-12-01", "2020-01-01", "2020-02-01"],
+        np.array(
+            [[[999.0, 270.0, 274.0]], [[999.0, 280.0, 284.0]], [[999.0, np.nan, 294.0]]]
+        ),
     )
     # REGION_B has no grid centres. Its closest retained point is (6.75, 46.5).
     regions = gpd.GeoDataFrame(
@@ -174,12 +177,21 @@ def test_preprocessing_cleans_maps_fills_missing_regions_and_averages(
     assert result.select("nuts_id", "year", "month").rows() == [
         ("REGION_A", 2020, 1),
         ("REGION_A", 2020, 2),
+        ("REGION_A", 2020, 3),
         ("REGION_B", 2020, 1),
         ("REGION_B", 2020, 2),
+        ("REGION_B", 2020, 3),
     ]
     for index, name in enumerate(environment.VARIABLES):
         assert result.get_column(name).to_list() == pytest.approx(
-            [282 + index, 294 + index, 284 + index, 294 + index]
+            [
+                272 + index,
+                282 + index,
+                294 + index,
+                274 + index,
+                284 + index,
+                294 + index,
+            ]
         )
 
     mapped = environment._map_to_nuts3(
@@ -276,7 +288,7 @@ def test_region_areas_use_reference_country_and_geodesic_area(
 def test_country_preprocessor_reuses_regional_preprocessor(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    regional = _weather_rows([6.5], [1], [280.0]).with_columns(
+    regional = _weather_rows([6.5, 6.5], [1, 2], [280.0, 284.0]).with_columns(
         pl.lit("A").alias("nuts_id")
     )
     areas = pl.DataFrame({"nuts_id": ["A"], "country_id": ["AA"], "area_km2": [10.0]})
@@ -296,3 +308,135 @@ def test_country_preprocessor_reuses_regional_preprocessor(
         1,
         280.0,
     )
+    assert result.filter(pl.col("month") == 2)["t2m_area_mean"].item() == 284.0
+
+
+def test_country_preprocessor_leaves_unavailable_previous_month_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    regional = _weather_rows([6.5], [2], [280.0]).with_columns(
+        pl.lit("A").alias("nuts_id")
+    )
+    areas = pl.DataFrame({"nuts_id": ["A"], "country_id": ["AA"], "area_km2": [10.0]})
+    monkeypatch.setattr(environment, "preprocess_environment", lambda *args: regional)
+    monkeypatch.setattr(environment, "_region_country_areas", lambda: areas)
+    result = environment.preprocess_environment_country(Path("test.nc"), 2020, 1)
+    assert result["month"].to_list() == [2]
+    assert result["t2m_area_mean"].to_list() == [280.0]
+
+
+def test_regional_preprocessor_leaves_missing_previous_december_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "weather.nc"
+    _write_netcdf(source, ["2020-01-01"], np.array([[[0.0, 280.0, 280.0]]]))
+    regions = gpd.GeoDataFrame(
+        {"NUTS_ID": ["FR001"]}, geometry=[box(6.4, 46.4, 6.9, 46.6)], crs=4326
+    )
+    monkeypatch.setattr(environment, "_load_nuts3_regions", lambda: regions)
+    monkeypatch.setattr(
+        environment,
+        "get_nuts3_id_from_coordinates",
+        lambda lon, lat: "FR001" if lon > 6 else None,
+    )
+    result = environment.preprocess_environment(source, 2020, 1)
+    assert result.select("year", "month", "t2m").rows() == [(2020, 2, 280.0)]
+
+
+def test_unused_future_observation_does_not_change_regional_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "weather.nc"
+    _write_netcdf(
+        source,
+        ["2020-01-01", "2020-12-01"],
+        np.array([[[0.0, 10.0, np.nan]], [[0.0, 10.0, 99.0]]]),
+    )
+    regions = gpd.GeoDataFrame(
+        {"NUTS_ID": ["A", "B"]},
+        geometry=[box(6.4, 46.4, 6.6, 46.6), box(6.7, 46.4, 6.8, 46.6)],
+        crs=4326,
+    )
+    monkeypatch.setattr(environment, "_load_nuts3_regions", lambda: regions)
+    monkeypatch.setattr(
+        environment,
+        "get_nuts3_id_from_coordinates",
+        lambda lon, lat: "A" if lon == 6.5 else "B" if lon == 6.75 else None,
+    )
+    result = environment.preprocess_environment(source, 2020, 1)
+    assert result.filter(pl.col("nuts_id") == "B").select("month", "t2m").rows() == [
+        (2, 10.0)
+    ]
+
+
+def test_country_preprocessor_handles_period_without_weather(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        environment,
+        "_read_environment",
+        lambda source: _weather_rows([6.5], [1], [280.0]),
+    )
+    monkeypatch.setattr(
+        environment,
+        "_region_country_areas",
+        lambda: pl.DataFrame(
+            {"nuts_id": ["A"], "country_id": ["AA"], "area_km2": [10.0]}
+        ),
+    )
+    result = environment.preprocess_environment_country(Path("unused.nc"), 2010, 1)
+    assert result.is_empty()
+    assert "t2m_area_mean" in result.columns
+
+
+@pytest.mark.parametrize(("horizon", "expected"), [(1, 22.0), (2, 17.0)])
+def test_environment_and_combiner_align_real_months(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, horizon: int, expected: float
+) -> None:
+    weather = tmp_path / "weather.nc"
+    _write_netcdf(
+        weather,
+        ["2019-01-01", "2019-11-01", "2019-12-01", "2020-01-01"],
+        np.array(
+            [[[0, 11, 11]], [[0, 17, 17]], [[0, 22, 22]], [[0, 33, 33]]], dtype=float
+        ),
+    )
+    targets = tmp_path / "targets.csv"
+    pl.DataFrame(
+        {
+            "ReportingCountry": ["FR"] * 4,
+            "ReportYear": [2019, 2019, 2019, 2020],
+            "ReportMonth": [1, 11, 12, 1],
+            "NumberOfCases": ["11", "17", "22", "33"],
+        }
+    ).write_csv(targets)
+    regions = gpd.GeoDataFrame(
+        {"NUTS_ID": ["FR001"]}, geometry=[box(6.4, 46.4, 6.9, 46.6)], crs=4326
+    )
+    monkeypatch.setattr(human_cases, "_load_nuts3_ids", lambda: ("FR001",))
+    monkeypatch.setattr(environment, "_load_nuts3_regions", lambda: regions)
+    monkeypatch.setattr(
+        environment,
+        "_region_country_areas",
+        lambda: pl.DataFrame(
+            {"nuts_id": ["FR001"], "country_id": ["FR"], "area_km2": [1.0]}
+        ),
+    )
+    monkeypatch.setattr(
+        environment,
+        "get_nuts3_id_from_coordinates",
+        lambda lon, lat: "FR001" if lon > 6 else None,
+    )
+
+    result = combine_features(
+        targets,
+        {"environment": weather},
+        2020,
+        1,
+        target_preprocessor=human_cases.preprocess_human_cases,
+        preprocessors={"environment": environment.preprocess_environment_country},
+        horizon_months=horizon,
+    )
+    january = result.filter(pl.col("month") == 1).row(0, named=True)
+    assert january["t2m_area_mean"] == expected + environment.VARIABLES.index("t2m")
+    assert january["same_month_last_year_cases"] == 11

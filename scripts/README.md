@@ -6,6 +6,19 @@ configuration and call that code.
 
 Run every command from the repository root with `uv`.
 
+## `preprocess_monthly.py`
+
+Build country-month targets and features for a prediction horizon:
+
+```bash
+uv run python scripts/preprocess_monthly.py end_year=2020 years=1 horizon_months=2
+```
+
+Configure source paths, feature selection and the target-imputation seed in
+`configs/preprocessing/monthly.yaml`. See the
+[preprocessing guide](../src/zoonotic_risk_prediction/preprocessing/README.md)
+for feature alignment and output details.
+
 ## `preprocess_yearly_poc.py`
 
 Builds the retrospective yearly proof-of-concept feature dataset from annual
@@ -28,7 +41,8 @@ running preprocessing:
 uv run python scripts/preprocess_yearly_poc.py --help
 ```
 
-The yearly POC averages same-year monthly features, so it is not a
+The yearly POC averages features labelled with the target year; environment and
+animal observations use the previous month. It is not a
 leakage-safe prospective forecasting dataset.
 
 ## `train.py`

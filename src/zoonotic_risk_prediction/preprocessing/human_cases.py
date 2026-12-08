@@ -7,6 +7,7 @@ import polars as pl
 
 from zoonotic_risk_prediction.constants import EXCLUDED_COUNTRIES
 from zoonotic_risk_prediction.geo.nuts3 import _load_nuts3_ids
+from zoonotic_risk_prediction.preprocessing.temporal import shift_months
 
 COUNTRY_KEYS = ("country_id", "year", "month")
 
@@ -95,25 +96,11 @@ def preprocess_targets(
     return _target_panel(data, countries, end_year, years)
 
 
-def _shift_months(frame: pl.DataFrame, months: int) -> pl.DataFrame:
-    """Shift year/month keys without relying on row order or a complete panel."""
-    return (
-        frame.with_columns(
-            (pl.col("year") * 12 + pl.col("month") - 1 + months).alias("_month")
-        )
-        .with_columns(
-            (pl.col("_month") // 12).alias("year"),
-            (pl.col("_month") % 12 + 1).alias("month"),
-        )
-        .drop("_month")
-    )
-
-
 def target_history_features(targets: pl.DataFrame, horizon_months: int) -> pl.DataFrame:
     """Align observed country cases to target months for the requested horizon."""
     if horizon_months < 1:
         raise ValueError("horizon_months must be at least 1")
-    current = _shift_months(
+    current = shift_months(
         targets.select(*COUNTRY_KEYS, pl.col("target").alias("current_country_cases")),
         horizon_months,
     )
@@ -121,7 +108,7 @@ def target_history_features(targets: pl.DataFrame, horizon_months: int) -> pl.Da
         return current.with_columns(
             pl.lit(None, dtype=pl.Float64).alias("same_month_last_year_cases")
         )
-    last_year = _shift_months(
+    last_year = shift_months(
         targets.select(
             *COUNTRY_KEYS, pl.col("target").alias("same_month_last_year_cases")
         ),

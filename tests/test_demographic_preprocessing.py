@@ -9,6 +9,153 @@ import pytest
 from zoonotic_risk_prediction.preprocessing import demographics
 
 
+def test_country_demographics_use_previous_year_and_regional_outputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for filename, (indicator, _, _) in demographics._WORLD_BANK_FEATURES.items():
+        rows = [
+            {
+                "indicator": {"id": indicator},
+                "country": {"id": country},
+                "countryiso3code": iso3,
+                "date": year,
+                "value": value,
+            }
+            for country, iso3, year, value in [
+                ("GR", "GRC", "2022", 9),
+                ("GR", "GRC", "2023", None),
+                ("FR", "FRA", "2022", 19),
+                ("CH", "CHE", "2022", 50),
+                ("US", "USA", "2022", 100),
+            ]
+        ]
+        (tmp_path / filename).write_text(
+            json.dumps([{"pages": 1, "total": len(rows)}, rows])
+        )
+
+    def regional(feature: str, values: list[float]) -> pl.DataFrame:
+        return pl.DataFrame(
+            {
+                "nuts_id": ["EL001", "EL002"],
+                "year": [2023, 2023],
+                "month": [1, 1],
+                feature: values,
+            }
+        )
+
+    monkeypatch.setattr(
+        demographics,
+        "preprocess_density",
+        lambda *args: regional("population_density", [2.0, 5.0]),
+    )
+    monkeypatch.setattr(
+        demographics,
+        "preprocess_gdp",
+        lambda *args: regional("gdp_per_capita", [30.0, 10.0]),
+    )
+    monkeypatch.setattr(
+        demographics,
+        "preprocess_urban_rural",
+        lambda *args: regional("urban_rural_classification", [1.0, 3.0]),
+    )
+    monkeypatch.setattr(
+        demographics,
+        "_region_country_areas",
+        lambda: pl.DataFrame(
+            {
+                "nuts_id": ["EL001", "EL002"],
+                "country_id": ["EL", "EL"],
+                "area_km2": [1.0, 3.0],
+            }
+        ),
+    )
+    result = demographics.preprocess_demographics_country(
+        tmp_path, Path("density"), Path("gdp"), Path("urban"), 2024, 2
+    )
+    el = result.filter(
+        (pl.col("country_id") == "EL")
+        & (pl.col("year") == 2023)
+        & (pl.col("month") == 1)
+    ).row(0, named=True)
+    assert el["population_density_national"] == pytest.approx(math.log1p(9))
+    assert el["gdp_per_capita_national_usd"] == 9
+    assert el["population_less_15y"] == pytest.approx(math.log1p(9))
+    assert (
+        el["population_density_region_min"],
+        el["population_density_region_max"],
+    ) == (2, 5)
+    assert (el["gdp_per_capita_region_min"], el["gdp_per_capita_region_max"]) == (
+        10,
+        30,
+    )
+    assert el["urban_rural_index"] == pytest.approx(0.25)
+    assert (
+        result.filter((pl.col("country_id") == "EL") & (pl.col("year") == 2024))[
+            "population_density_national"
+        ].null_count()
+        == 12
+    )
+    assert "CH" not in result["country_id"] and "US" not in result["country_id"]
+    assert (
+        result.filter((pl.col("country_id") == "FR") & (pl.col("year") == 2023)).height
+        == 12
+    )
+    missing_year = demographics._read_world_bank(tmp_path, 2026, 1)
+    assert (
+        missing_year.filter(pl.col("country_id") == "EL")[
+            "population_density_national"
+        ].null_count()
+        == 1
+    )
+
+
+def test_country_urban_rural_scores_all_three_categories() -> None:
+    regional = pl.DataFrame(
+        {
+            "nuts_id": ["FR1", "FR2", "FR3"],
+            "year": [2023] * 3,
+            "month": [1] * 3,
+            "urban_rural_classification": [1.0, 2.0, 3.0],
+        }
+    )
+    areas = pl.DataFrame(
+        {
+            "nuts_id": ["FR1", "FR2", "FR3"],
+            "country_id": ["FR"] * 3,
+            "area_km2": [1.0, 2.0, 1.0],
+        }
+    )
+    result = demographics._country_urban_rural(regional, areas)
+    assert result["urban_rural_index"].item() == pytest.approx(0.5)
+
+
+def test_country_demographics_leave_early_regional_extremes_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    national = pl.DataFrame(
+        {"country_id": ["FR"], "year": [2010], "population_less_15y": [3.0]}
+    )
+    urban = pl.DataFrame(
+        {
+            "nuts_id": ["FR1"],
+            "year": [2010],
+            "month": [1],
+            "urban_rural_classification": [2.0],
+        }
+    )
+    areas = pl.DataFrame({"nuts_id": ["FR1"], "country_id": ["FR"], "area_km2": [1.0]})
+    monkeypatch.setattr(demographics, "_read_world_bank", lambda *args: national)
+    monkeypatch.setattr(demographics, "preprocess_urban_rural", lambda *args: urban)
+    monkeypatch.setattr(demographics, "_region_country_areas", lambda: areas)
+    result = demographics.preprocess_demographics_country(
+        Path("wb"), Path("density"), Path("gdp"), Path("urban"), 2010, 1
+    )
+    assert result.height == 12
+    assert result["population_less_15y"].to_list() == [3.0] * 12
+    assert result["population_density_region_min"].null_count() == 12
+    assert result["gdp_per_capita_region_max"].null_count() == 12
+
+
 @pytest.mark.parametrize(
     ("year", "edition"),
     [

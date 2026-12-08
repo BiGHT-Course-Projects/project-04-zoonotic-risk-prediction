@@ -21,6 +21,65 @@ overrides.
 | `environment.py` | Converts ERA5 monthly environmental data into regional monthly features. |
 | `combine.py` | Selects preprocessors, validates their keys, joins features to targets, and writes Parquet datasets. |
 
+## Country-level environmental features
+
+`preprocess_environment_country(source, end_year, years)` first runs the existing
+monthly NUTS-3 environmental preprocessing and then aggregates its results to
+`country_id | year | month`. Country codes and full region areas come from the
+NUTS 2021 boundary reference; Switzerland (`CH`) and the UK (`UK`) are excluded.
+Areas are calculated geodesically, including the full geometry of each region.
+
+Each of `t2m`, `d2m`, `tp`, `swvl1`, `swvl2`, `si10`, `e`, `ro`, `tcc`, and
+`sp` has an `<variable>_area_mean` column: the sum of each valid regional mean
+times its area, divided by the area of regions with valid values. Temperature
+and precipitation also have `<variable>_region_min` and
+`<variable>_region_max`, the smallest and largest **regional monthly means**;
+these are neither individual grid-point extremes nor daily extremes. Values
+retain the ERA5 source units.
+
+This reuses the regional pipeline's cleaning and nearest-point fallback. In
+particular, it removes grid-point rows missing any selected variable before
+forming regional means. Regions supplied by the fallback receive their full
+area weight, even where the ERA5 extent only partly covers a region. The
+country aggregator warns about unmatched regions; it does not invent values for
+countries outside the reference. It does not currently report country-level
+coverage. The output is indexed by the observation month and is not yet shifted
+to any forecast horizon.
+
+## Country-level demographic features
+
+`preprocess_demographics_country(world_bank_source, density_source, gdp_source,
+urban_rural_source, end_year, years)` combines local World Bank JSON snapshots
+with existing Eurostat regional preprocessors. It returns one row per European
+country, year, and month, including Türkiye, and excludes `CH` and `UK`.
+National density, GDP per capita, and population age groups use exactly the
+World Bank value from Y-1, repeated across the target year's months; an absent
+value remains null. National density and the three age groups use `log1p`.
+National GDP per capita is in current US dollars.
+
+Regional density and GDP min/max are calculated from the existing NUTS-3
+outputs. They retain those functions' Y-5 through Y-1 averages, including
+`log1p` for density. Regional GDP is in euros per inhabitant, unlike national
+GDP. Regional outputs before 2013 are null because the existing historical
+NUTS-edition schedule starts in 2008. The static urban-rural index averages
+region scores (urban 1, intermediate 0.5, rural 0) weighted by full NUTS-3
+area. Regional summaries use available values; incomplete coverage can affect
+their results. World Bank Y-1 observations can be released after the start of
+the target year, and the static NUTS 2021 classification is also used for
+earlier years. These features do not guarantee real-time data availability.
+
+## Country-level animal features
+
+`preprocess_animal_country(source, end_year, years)` runs the existing NUTS-3
+preprocessor, then sums observation-record counts across each country's regions
+for each target month. The first two characters of each NUTS-3 ID identify the
+country; Switzerland (`CH`) and the UK (`UK`) are excluded. Species remain
+separate. Country presence is the mean of the regional presence indicators,
+that is, the fraction of NUTS-3 regions with a retained observation. Regions
+are equally weighted. A zero means no retained observation, not biological absence. The
+existing one-month lag is preserved: each target month uses records from the
+previous month, including December for January.
+
 ## Yearly POC Flow
 
 ```text

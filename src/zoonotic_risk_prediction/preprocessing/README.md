@@ -16,10 +16,21 @@ overrides.
 | Module | Responsibility |
 | --- | --- |
 | `targets_yearly.py` | Loads and harmonizes annual ECDC human WNV case counts to NUTS-3 targets. |
+| `targets_monthly.py` | Aggregates monthly human case records by reporting country. |
 | `demographics.py` | Preprocesses population density, GDP, age-group population, and urban-rural features. |
 | `animal.py` | Converts selected GBIF bird and mosquito occurrence records into lagged regional features. |
 | `environment.py` | Converts ERA5 monthly environmental data into regional monthly features. |
 | `combine.py` | Selects preprocessors, validates their keys, joins features to targets, and writes Parquet datasets. |
+
+## Monthly country targets
+
+`targets_monthly.preprocess_targets(source, end_year, years)` reads the monthly
+CSV and returns `country_id | year | month | target`. It uses the reporting
+country, maps country codes to NUTS conventions, excludes `CH` and `UK`, and
+retains only countries in the NUTS 2021 reference. Rows for each country-month
+are summed; each `<5` count is estimated as 2.5 (the midpoint of 1–4). Absent
+country-months are filled with zero, including months in partially represented
+years. The output target is floating point, so it may not be an integer.
 
 ## Country-level environmental features
 

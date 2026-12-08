@@ -36,9 +36,10 @@ uv run python scripts/train.py experiment=xgboost_yearly_poc tracking.enabled=tr
 ```
 
 The run is logged to the `zoonotic-risk-prediction` project by default; override
-`tracking.project` if your W&B project has a different name. The pipeline logs
-the resolved Hydra configuration, final scalar metrics in the run summary, a
-metrics table with one row per partition, and actual
+`tracking.project` if your W&B project has a different name. Run names look like
+`neg-bin-20261208145550123456` or `xgboost-20261208145550123456`; the numeric
+suffix is the UTC timestamp, not a sequential run number. The pipeline logs
+the resolved Hydra configuration, a metrics table with one row per partition, and actual
 vs. predicted and residual plots for test and any validation partition. The
 plots display individual observations, so check that sharing them with your W&B
 team is permitted. When metadata includes `country_id`, `year`, and `month`,

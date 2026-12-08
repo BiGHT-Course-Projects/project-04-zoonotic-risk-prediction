@@ -85,6 +85,10 @@ def test_training_pipeline_loads_trains_and_saves_artifacts(
     )
 
     assert run_training(config) == output_dir
+    saved_metrics = json.loads((output_dir / "metrics.json").read_text())
+    assert saved_metrics["train"]["mae"] == 0.5
+    assert saved_metrics["test"]["rmse"] == 1.5
+    assert "r2" not in saved_metrics["test"]
     if tracking_enabled:
         init.assert_called_once()
         assert init.call_args.kwargs["entity"] == "ai4gh-zoonotic"

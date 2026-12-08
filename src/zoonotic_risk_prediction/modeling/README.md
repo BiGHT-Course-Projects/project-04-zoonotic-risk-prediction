@@ -116,6 +116,7 @@ pipeline writes:
 outputs/train/<date>/<time>/
 ├── .hydra/               # Composed Hydra configuration
 ├── model.joblib          # Serialized fitted model
+├── metrics.json          # Final metrics grouped by partition
 ├── feature_names.json    # Required feature names in input order
 ├── predictions.parquet   # Metadata, target, prediction, partition
 └── train.log             # Hydra and training log output

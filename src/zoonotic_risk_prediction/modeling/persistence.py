@@ -27,6 +27,14 @@ def save_feature_names(feature_names: Collection[str], path: Path) -> None:
     path.write_text(json.dumps(list(feature_names), indent=2) + "\n", encoding="utf-8")
 
 
+def save_metrics(metrics: dict[str, dict[str, float | int]], path: Path) -> None:
+    """Save partition-level metrics as JSON without replacing an existing file."""
+    _prepare_output_path(path)
+    path.write_text(
+        json.dumps(metrics, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+    )
+
+
 def save_predictions(predictions: pl.DataFrame, path: Path) -> None:
     """Save row-level targets, predictions, metadata, and partition labels as Parquet."""
     _prepare_output_path(path)

@@ -1,5 +1,6 @@
 """Run a configured tabular training experiment."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -16,6 +17,7 @@ from zoonotic_risk_prediction.modeling.evaluation import (
 )
 from zoonotic_risk_prediction.modeling.persistence import (
     save_feature_names,
+    save_metrics,
     save_model,
     save_predictions,
 )
@@ -51,9 +53,16 @@ def run_training(cfg: DictConfig) -> Path:
     """Load data, split, fit, predict, and persist one configured experiment."""
     tracking = cfg.get("tracking")
     if tracking is not None and tracking.enabled:
+        target = str(_required_config(cfg, "model").get("_target_", "model"))
+        model_name = target.rsplit(".", 1)[-1]
+        model_label = {
+            "NegativeBinomialRegressor": "neg-bin",
+            "XGBRegressor": "xgboost",
+        }.get(model_name, model_name)
         with wandb.init(
             entity=str(tracking.entity),
             project=str(tracking.project),
+            name=f"{model_label}-{datetime.now(UTC):%Y%m%d%H%M%S%f}",
             config=cast(dict[str, Any], OmegaConf.to_container(cfg, resolve=True)),
         ) as run:
             return _run_training(cfg, run)
@@ -94,6 +103,13 @@ def _run_training(cfg: DictConfig, run: Run | None = None) -> Path:
         predictions = predict_regressor(model, features)
         frames[partition] = prediction_frame(dataset, indices, predictions, partition)
 
+    target_column = str(data_config.target_column)
+    metrics = {
+        partition: regression_metrics(
+            frame[target_column].to_numpy(), frame["prediction"].to_numpy()
+        )
+        for partition, frame in frames.items()
+    }
     output_dir = _project_path(str(cfg.output_dir))
     save_model(model, output_dir / "model.joblib")
     save_feature_names(dataset.feature_names, output_dir / "feature_names.json")
@@ -101,26 +117,24 @@ def _run_training(cfg: DictConfig, run: Run | None = None) -> Path:
         pl.concat(list(frames.values()), how="vertical"),
         output_dir / "predictions.parquet",
     )
+    save_metrics(metrics, output_dir / "metrics.json")
 
     if run is not None:
-        _log_evaluation(run, frames, str(data_config.target_column))
+        _log_evaluation(run, frames, target_column, metrics)
 
     return output_dir
 
 
 def _log_evaluation(
-    run: Run, frames: dict[str, pl.DataFrame], target_column: str
+    run: Run,
+    frames: dict[str, pl.DataFrame],
+    target_column: str,
+    partition_metrics: dict[str, dict[str, float | int]],
 ) -> None:
     """Log a metrics table and two diagnostic plots."""
     rows = [
-        {
-            "partition": partition,
-            **regression_metrics(
-                frame[target_column].to_numpy(),
-                frame["prediction"].to_numpy(),
-            ),
-        }
-        for partition, frame in frames.items()
+        {"partition": partition, **values}
+        for partition, values in partition_metrics.items()
     ]
     metrics = pl.DataFrame(rows)
 

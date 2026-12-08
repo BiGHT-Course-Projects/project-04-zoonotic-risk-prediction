@@ -1,0 +1,18 @@
+# Years refer to target months; h=1 predicts the month after observations.
+end_year: 2025
+years: 4
+horizon_months: 1
+target_seed: 0
+features: null
+exclude: []
+
+sources:
+  targets: data/raw/human_monthly/DataExtraction.csv
+  environment: data/raw/environment/era5_monthly_europe.nc
+  animal: data/raw/GBIF_datasets
+  demographics: data/raw/world_bank
+  density: data/raw/regional_demographic/estat_demo_r_d3dens.tsv.gz
+  gdp: data/raw/regional_demographic/estat_nama_10r_3gdp.tsv.gz
+  urban_rural: data/raw/regional_demographic/NUTS2021.numbers
+
+output_dir: data/preprocessed

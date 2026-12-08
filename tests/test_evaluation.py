@@ -56,10 +56,12 @@ def test_evaluation_plots_show_expected_values() -> None:
     comparison = actual_vs_predicted(actual, predicted)
     residuals = residuals_vs_actual(actual, predicted)
     np.testing.assert_allclose(
-        comparison.axes[0].collections[0].get_offsets(), [[0, 1], [2, 1]]
+        np.asarray(comparison.axes[0].collections[0].get_offsets(), dtype=float),
+        [[0, 1], [2, 1]],
     )
     np.testing.assert_allclose(
-        residuals.axes[0].collections[0].get_offsets(), [[0, 1], [2, -1]]
+        np.asarray(residuals.axes[0].collections[0].get_offsets(), dtype=float),
+        [[0, 1], [2, -1]],
     )
     assert isinstance(wandb_image(comparison), wandb.Image)
     assert isinstance(wandb_image(residuals), wandb.Image)

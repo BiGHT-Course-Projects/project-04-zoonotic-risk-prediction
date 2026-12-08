@@ -5,11 +5,11 @@ from pathlib import Path
 from typing import Any, cast
 
 import polars as pl
+import wandb
 from hydra.utils import instantiate
 from omegaconf import DictConfig, OmegaConf
 from wandb.sdk.wandb_run import Run
 
-import wandb
 from zoonotic_risk_prediction.modeling.data import load_tabular_dataset, to_model_arrays
 from zoonotic_risk_prediction.modeling.evaluation import (
     prediction_frame,

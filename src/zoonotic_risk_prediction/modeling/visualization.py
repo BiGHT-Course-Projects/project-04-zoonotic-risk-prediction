@@ -1,11 +1,10 @@
 """Build evaluation figures and convert them to W&B images."""
 
 import numpy as np
+import wandb
 from matplotlib import pyplot as plt
 from matplotlib.figure import Figure
 from numpy.typing import NDArray
-
-import wandb
 
 
 def wandb_image(figure: Figure) -> wandb.Image:

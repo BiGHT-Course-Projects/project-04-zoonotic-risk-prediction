@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
-
 import wandb
+
 from zoonotic_risk_prediction.modeling.evaluation import regression_metrics
 from zoonotic_risk_prediction.modeling.visualization import (
     actual_vs_predicted,

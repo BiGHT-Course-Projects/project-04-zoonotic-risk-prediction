@@ -47,6 +47,9 @@ pythonpath = ["src"]
 [tool.pyright]
 extraPaths = ["src"]
 
+[tool.ruff.lint.isort]
+known-third-party = ["wandb"]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

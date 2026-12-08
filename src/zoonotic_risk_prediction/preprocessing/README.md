@@ -16,21 +16,38 @@ overrides.
 | Module | Responsibility |
 | --- | --- |
 | `targets_yearly.py` | Loads and harmonizes annual ECDC human WNV case counts to NUTS-3 targets. |
-| `targets_monthly.py` | Aggregates monthly human case records by reporting country. |
 | `demographics.py` | Preprocesses population density, GDP, age-group population, and urban-rural features. |
 | `animal.py` | Converts selected GBIF bird and mosquito occurrence records into lagged regional features. |
 | `environment.py` | Converts ERA5 monthly environmental data into regional monthly features. |
 | `combine.py` | Selects preprocessors, validates their keys, joins features to targets, and writes Parquet datasets. |
+| `human_cases.py` | Prepares monthly country targets and human case history features. |
 
 ## Monthly country targets
 
-`targets_monthly.preprocess_targets(source, end_year, years)` reads the monthly
+`human_cases.preprocess_targets(source, end_year, years)` reads the monthly
 CSV and returns `country_id | year | month | target`. It uses the reporting
 country, maps country codes to NUTS conventions, excludes `CH` and `UK`, and
 retains only countries in the NUTS 2021 reference. Rows for each country-month
-are summed; each `<5` count is estimated as 2.5 (the midpoint of 1–4). Absent
-country-months are filled with zero, including months in partially represented
-years. The output target is floating point, so it may not be an integer.
+are summed; each `<5` report is independently replaced with 2 or 3, each with
+equal probability. The random seed defaults to 0 and can be set with
+`target_seed` for reproducible runs. Absent country-months are filled with zero,
+including months in partially represented years. The resulting targets are
+integer counts, but the replacements are estimates rather than observed counts.
+
+## Human case history features
+
+`preprocess_human_cases(source, end_year, years, horizon_months, target_seed=0)`
+returns the monthly country targets together with two features, keyed by target
+month. `current_country_cases` is the case count at the prediction origin, and
+`same_month_last_year_cases` is the count 12 months before the target. The
+latter is null for horizons above 12 months, because that month falls after the
+prediction origin.
+
+The function loads the earlier years needed for those features before selecting
+the requested target years. History before the first year in the target CSV is
+null; absent months within its years use the target preprocessor's zero-fill
+rule. Requested target years must be within the source's first and last reporting
+years. The same seeded 2/3 replacements are used for targets and their history.
 
 ## Country-level environmental features
 

@@ -58,7 +58,7 @@ def test_training_pipeline_loads_trains_and_saves_artifacts(
     init = MagicMock()
     init.return_value.__enter__.return_value = run
     monkeypatch.setattr("zoonotic_risk_prediction.modeling.pipeline.wandb.init", init)
-    image = MagicMock(side_effect=["actual_plot", "residual_plot", "metrics_plot"])
+    image = MagicMock(side_effect=["actual_plot", "residual_plot"])
     monkeypatch.setattr("zoonotic_risk_prediction.modeling.pipeline.wandb.Image", image)
     monkeypatch.setattr(
         "zoonotic_risk_prediction.modeling.pipeline.instantiate",
@@ -97,31 +97,22 @@ def test_training_pipeline_loads_trains_and_saves_artifacts(
         logged = run.log.call_args.args[0]
         assert set(logged) == {
             "metrics",
-            "metrics_overview",
             "test/actual_vs_predicted",
             "test/residuals_vs_actual",
         }
         assert logged["test/actual_vs_predicted"] == "actual_plot"
         assert logged["test/residuals_vs_actual"] == "residual_plot"
-        assert logged["metrics_overview"] == "metrics_plot"
-        assert logged["metrics"].columns == [
-            "partition",
-            "mae",
-            "rmse",
-            "bias",
-            "r2",
-            "nonzero_mae",
-            "count",
-            "nonzero_count",
+        table = logged["metrics"]
+        rows = [dict(zip(table.columns, row, strict=True)) for row in table.data]
+        assert rows == [
+            {
+                "partition": partition,
+                **values,
+                **({"r2": None} if "r2" not in values else {}),
+            }
+            for partition, values in saved_metrics.items()
         ]
-        assert logged["metrics"].data == [
-            ["train", 0.5, 0.5, 0.0, 0.0, 0.5, 2, 1],
-            ["test", 1.5, 1.5, -1.5, None, 1.5, 1, 1],
-        ]
-        assert run.summary["train/mae"] == 0.5
-        assert run.summary["test/rmse"] == 1.5
-        assert "test/r2" not in run.summary
-        assert image.call_count == 3
+        assert image.call_count == 2
         init.return_value.__exit__.assert_called_once()
     else:
         init.assert_not_called()
@@ -155,7 +146,7 @@ def test_training_pipeline_loads_trains_and_saves_artifacts(
     ]
 
 
-def test_tracking_logs_monthly_predictions_by_country_and_partition(
+def test_tracking_prefers_validation_plots_when_available(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     input_path = tmp_path / "monthly.parquet"
@@ -204,7 +195,13 @@ def test_tracking_logs_monthly_predictions_by_country_and_partition(
     )
     run_training(config)
     logged = run.log.call_args.args[0]
-    assert logged["test/monthly_predictions/FR"] == "image"
-    assert logged["validation/monthly_predictions/FR"] == "image"
-    assert logged["validation/monthly_predictions/DE"] == "image"
-    assert "train/monthly_predictions/FR" not in logged
+    assert set(logged) == {
+        "metrics",
+        "validation/actual_vs_predicted",
+        "validation/residuals_vs_actual",
+    }
+    assert logged["validation/actual_vs_predicted"] == "image"
+    assert logged["validation/residuals_vs_actual"] == "image"
+    assert {row[0] for row in logged["metrics"].data} == {"train", "validation", "test"}
+    saved_metrics = json.loads((tmp_path / "out" / "metrics.json").read_text())
+    assert set(saved_metrics) == {"train", "validation", "test"}

@@ -203,6 +203,11 @@ def test_combine_to_parquet_fails_before_running_preprocessors(tmp_path: Path) -
     def should_not_run(_: Path, __: int, ___: int) -> pl.DataFrame:
         raise AssertionError("preprocessor should not run when output exists")
 
+    def target_should_not_run(
+        _: Path, __: int, ___: int, ____: int, _____: int
+    ) -> pl.DataFrame:
+        raise AssertionError("target preprocessor should not run when output exists")
+
     with pytest.raises(FileExistsError, match="remove the previous file"):
         combine_to_parquet(
             Path("targets"),
@@ -210,7 +215,7 @@ def test_combine_to_parquet_fails_before_running_preprocessors(tmp_path: Path) -
             tmp_path,
             2024,
             1,
-            target_preprocessor=should_not_run,
+            target_preprocessor=target_should_not_run,
             preprocessors={"density": should_not_run},
         )
 

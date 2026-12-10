@@ -23,16 +23,16 @@ Feature selection uses `environment`, `animal`, `density`, `gdp`, `population`,
 and `urban_rural`. The regional human target preprocessor must be integrated
 before running the full monthly pipeline.
 
-## `preprocess_yearly_poc.py`
+## Yearly POC preprocessing
 
 Builds the retrospective yearly proof-of-concept feature dataset from annual
 ECDC targets and monthly demographic, animal, and environmental features.
 
 ```bash
-uv run python scripts/preprocess_yearly_poc.py
+uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py
 ```
 
-The default configuration is `configs/preprocessing/yearly_poc.yaml`. It writes:
+The default configuration is `src/zoonotic_risk_prediction/yearly_poc/yearly_poc.yaml`. It writes:
 
 ```text
 data/preprocessed/features_yearly_poc_2022-2025_all.parquet
@@ -42,7 +42,7 @@ The output must not already exist. To inspect available Hydra settings without
 running preprocessing:
 
 ```bash
-uv run python scripts/preprocess_yearly_poc.py --help
+uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py --help
 ```
 
 The yearly POC averages features labelled with the target year; environment and

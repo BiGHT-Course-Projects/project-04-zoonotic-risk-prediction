@@ -74,7 +74,7 @@ The downloaded Parquet can be used directly.
 If you want to rebuild remove the file and run this:
 
 ```bash
-uv run python scripts/preprocess_yearly_poc.py
+uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py
 ```
 
 Switzerland (`CH`) and the UK (`UK`) have NUTS3 identifiers but are excluded

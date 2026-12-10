@@ -4,7 +4,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
-from zoonotic_risk_prediction.preprocessing.combine import (
+from zoonotic_risk_prediction.yearly_poc.combine import (
     combine_yearly_poc_features,
     yearly_poc_output_path,
 )

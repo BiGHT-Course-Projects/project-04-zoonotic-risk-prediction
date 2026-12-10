@@ -7,6 +7,10 @@ for model training. The NUTS-3 monthly pipeline is run with:
 uv run python scripts/preprocess_monthly.py
 ```
 
+The regional human target implementation is still pending; the existing
+`human_cases.py` returns country-level data and cannot yet run with the
+regional combiner.
+
 See the [script guide](../../../scripts/README.md) for commands and
 [configuration guide](../../../configs/README.md) for source paths and Hydra
 overrides.
@@ -15,7 +19,6 @@ overrides.
 
 | Module | Responsibility |
 | --- | --- |
-| `targets_yearly.py` | Loads and harmonizes annual ECDC human WNV case counts to NUTS-3 targets. |
 | `demographics.py` | Preprocesses population density, GDP, age-group population, and urban-rural features. |
 | `animal.py` | Converts selected GBIF bird and mosquito occurrence records into lagged regional features. |
 | `environment.py` | Converts ERA5 monthly environmental data into regional monthly features. |
@@ -108,7 +111,7 @@ preserved. The output name records the period, horizon, seed and selection.
 ## Yearly POC Flow
 
 ```text
-scripts/preprocess_yearly_poc.py: main(cfg)
+zoonotic_risk_prediction.yearly_poc.preprocess: main(cfg)
     |
     +-> preprocess_targets(...)
     |       annual ECDC files -> NUTS-3 year-level target rows
@@ -169,7 +172,7 @@ for source setup and provenance.
 
 1. Implement a function with the `Preprocessor` signature in `combine.py`:
    `function(source_path, end_year, years) -> polars.DataFrame`.
-2. Return a frame with unique, non-null `country_id`, `year`, and `month` keys and
+2. Return a frame with unique, non-null `nuts_id`, `year`, and `month` keys and
    one or more numeric feature columns.
 3. Register the function in `scripts/preprocess_monthly.py`.
 4. Add its source path to `configs/preprocessing/monthly.yaml` and write

@@ -13,6 +13,7 @@ the implementation those commands call.
 | [`geo/`](geo/README.md) | Geographic utilities, including NUTS-3 operations. |
 | [`modeling/`](modeling/README.md) | Generic tabular training pipeline: data loading, splitting, weighting, fitting, prediction, and artifact persistence. |
 | [`models/`](models/README.md) | Project-specific model implementations, currently negative-binomial regression. |
+| `yearly_poc/` | Retrospective yearly POC preprocessing, targets, and configuration. |
 | `paths.py` | Defines stable project paths used by code and notebooks. |
 | `constants.py` | Stores shared project constants. |
 

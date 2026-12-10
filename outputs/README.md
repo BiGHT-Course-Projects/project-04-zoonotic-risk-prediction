@@ -10,7 +10,7 @@ models, predictions, logs, or other run outputs unless explicitly approved.
 Running:
 
 ```bash
-uv run python scripts/preprocess_yearly_poc.py
+uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py
 ```
 
 creates Hydra run metadata and logs under:

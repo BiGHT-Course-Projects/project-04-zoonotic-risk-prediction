@@ -9,6 +9,9 @@ making runs reproducible while allowing command-line overrides.
 Run these commands from the repository root:
 
 ```bash
+# Build the country-month feature dataset.
+uv run python scripts/preprocess_monthly.py horizon_months=1
+
 # Build the yearly POC feature dataset.
 uv run python scripts/preprocess_yearly_poc.py
 
@@ -44,7 +47,7 @@ configs/
 │       ├── negative_binomial_yearly_poc.yaml
 │       └── xgboost_yearly_poc.yaml
 └── preprocessing/
-    ├── config.yaml
+    ├── monthly.yaml
     └── yearly_poc.yaml
 ```
 

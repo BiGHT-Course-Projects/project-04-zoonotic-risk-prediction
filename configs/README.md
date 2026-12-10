@@ -9,7 +9,7 @@ making runs reproducible while allowing command-line overrides.
 Run these commands from the repository root:
 
 ```bash
-# Build the country-month feature dataset.
+# Build the NUTS-3 monthly feature dataset.
 uv run python scripts/preprocess_monthly.py horizon_months=1
 
 # Build the yearly POC feature dataset.

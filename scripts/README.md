@@ -8,7 +8,7 @@ Run every command from the repository root with `uv`.
 
 ## `preprocess_monthly.py`
 
-Build country-month targets and features for a prediction horizon:
+Build NUTS-3 monthly targets and features for a prediction horizon:
 
 ```bash
 uv run python scripts/preprocess_monthly.py end_year=2020 years=1 horizon_months=2
@@ -18,6 +18,10 @@ Configure source paths, feature selection and the target-imputation seed in
 `configs/preprocessing/monthly.yaml`. See the
 [preprocessing guide](../src/zoonotic_risk_prediction/preprocessing/README.md)
 for feature alignment and output details.
+
+Feature selection uses `environment`, `animal`, `density`, `gdp`, `population`,
+and `urban_rural`. The regional human target preprocessor must be integrated
+before running the full monthly pipeline.
 
 ## `preprocess_yearly_poc.py`
 

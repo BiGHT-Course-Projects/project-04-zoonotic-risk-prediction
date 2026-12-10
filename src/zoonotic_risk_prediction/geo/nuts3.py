@@ -9,8 +9,7 @@ import pandas as pd
 import polars as pl
 from fastpynuts import NUTSfinder
 from numpy.typing import NDArray
-from pyproj import CRS, Geod, Transformer
-from shapely import orient_polygons
+from pyproj import CRS, Transformer
 from shapely import transform as shapely_transform
 from shapely.geometry import Point, box
 from shapely.strtree import STRtree
@@ -34,33 +33,6 @@ def _load_nuts3_regions(
     if not path.exists():
         raise FileNotFoundError(path)
     return gpd.read_file(path)
-
-
-def _region_country_areas() -> pl.DataFrame:
-    """Return NUTS 2021 region country codes and full geodesic areas in km²."""
-    regions = _load_nuts3_regions()
-    required = {"NUTS_ID", "CNTR_CODE", "geometry"}
-    if missing := required.difference(regions.columns):
-        raise ValueError(f"NUTS3 reference is missing columns: {sorted(missing)}")
-    if regions.crs is None:
-        raise ValueError("NUTS3 reference is missing a coordinate reference system")
-    regions = regions.to_crs("EPSG:4326")
-    geod = Geod(ellps="WGS84")
-    rows = []
-    for region_id, country, geometry in regions[
-        ["NUTS_ID", "CNTR_CODE", "geometry"]
-    ].itertuples(index=False, name=None):
-        area = (
-            None
-            if geometry is None or geometry.is_empty
-            else geod.geometry_area_perimeter(orient_polygons(geometry))[0] / 1e6
-        )
-        rows.append((region_id, country, area))
-    return pl.DataFrame(
-        rows,
-        schema={"nuts_id": pl.String, "country_id": pl.String, "area_km2": pl.Float64},
-        orient="row",
-    )
 
 
 @lru_cache(maxsize=8)

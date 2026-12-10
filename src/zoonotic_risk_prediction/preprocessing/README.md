@@ -1,7 +1,7 @@
 # Preprocessing
 
 This package transforms raw target and feature sources into tabular datasets
-for model training. The country-month pipeline is run with:
+for model training. The NUTS-3 monthly pipeline is run with:
 
 ```bash
 uv run python scripts/preprocess_monthly.py
@@ -49,70 +49,40 @@ null; absent months within its years use the target preprocessor's zero-fill
 rule. Requested target years must be within the source's first and last reporting
 years. The same seeded 2/3 replacements are used for targets and their history.
 
-## Country-level environmental features
+## Regional environmental features
 
-`preprocess_environment(source, end_year, years)` produces regional means with
-a one-month lag: January 2020 uses December 2019 observations. It loads the
-preceding year as needed. `preprocess_environment_country(...)` aggregates
-these lagged regional values to `country_id | year | month`. Country codes and
-full region areas come from the NUTS 2021 boundary reference; Switzerland (`CH`)
-and the UK (`UK`) are excluded. Areas are calculated geodesically, including
-the full geometry of each region.
+`preprocess_environment(source, end_year, years)` returns monthly NUTS-3
+means for the ten ERA5 variables. Each row uses observations from the
+previous month, including the preceding December when available. Grid points
+are weighted equally within each region, and values retain their source units.
+Rows missing any selected variable are removed before regional averaging.
 
-Each of `t2m`, `d2m`, `tp`, `swvl1`, `swvl2`, `si10`, `e`, `ro`, `tcc`, and
-`sp` has an `<variable>_area_mean` column: the sum of each valid regional mean
-times its area, divided by the area of regions with valid values. Temperature
-and precipitation also have `<variable>_region_min` and
-`<variable>_region_max`, the smallest and largest **regional monthly means**;
-these are neither individual grid-point extremes nor daily extremes. Values
-retain the ERA5 source units.
+Regions without a mapped point over the requested period use the nearest
+mapped point. This fallback is not calculated separately for each month, so
+individual months can remain missing and assignments can depend on the period.
 
-This reuses the regional pipeline's cleaning and nearest-point fallback. In
-particular, it removes grid-point rows missing any selected variable before
-forming regional means. The fallback identifies regions without a mapped point
-over the requested period, not separately for each month; a region can therefore
-still be missing in individual months, and assignments can depend on the period.
-Regions supplied by the fallback receive their full area weight, even where the
-ERA5 extent only partly covers a region. The
-country aggregator warns about unmatched regions; it does not invent values for
-countries outside the reference. It does not currently report country-level
-coverage. Missing previous-month observations remain missing.
+## Regional demographic features
 
-## Country-level demographic features
+The regional preprocessors return population density, GDP per capita, population
+in three age groups, and urban-rural classification by NUTS-3 region and month.
+Dynamic features use available annual values from Y-5 through Y-1, repeated
+across the target year's months. Density and age-group populations use
+`log1p`; GDP per capita is in euros per inhabitant. Urban-rural classification
+uses the static NUTS 2021 categories.
 
-`preprocess_demographics_country(world_bank_source, density_source, gdp_source,
-urban_rural_source, end_year, years)` combines local World Bank JSON snapshots
-with existing Eurostat regional preprocessors. It returns one row per European
-country, year, and month, including Türkiye, and excludes `CH` and `UK`.
-National density, GDP per capita, and population age groups use exactly the
-World Bank value from Y-1, repeated across the target year's months; an absent
-value remains null. National density and the three age groups use `log1p`.
-National GDP per capita is in current US dollars.
+Historical source values are converted to NUTS 2021 where supported; NUTS 2024
+codes are retained unchanged. Coverage and publication timing can affect
+availability.
 
-Regional density and GDP min/max are calculated from the existing NUTS-3
-outputs. They retain those functions' Y-5 through Y-1 averages, including
-`log1p` for density. Regional GDP is in euros per inhabitant, unlike national
-GDP. Regional outputs before 2013 are null because the existing historical
-NUTS-edition schedule starts in 2008. The static urban-rural index averages
-region scores (urban 1, intermediate 0.5, rural 0) weighted by full NUTS-3
-area. Regional summaries use available values; incomplete coverage can affect
-their results. World Bank Y-1 observations can be released after the start of
-the target year, and the static NUTS 2021 classification is also used for
-earlier years. These features do not guarantee real-time data availability.
+## Regional animal features
 
-## Country-level animal features
+`preprocess_animal(source, end_year, years)` returns a complete NUTS-3
+region-month panel. For each species, it reports the number of retained GBIF
+observation records and a binary indicator of whether any were observed. A zero
+means no retained observation, not biological absence. Each target month uses
+records from the previous month, including December for January.
 
-`preprocess_animal_country(source, end_year, years)` runs the existing NUTS-3
-preprocessor, then sums observation-record counts across each country's regions
-for each target month. The first two characters of each NUTS-3 ID identify the
-country; Switzerland (`CH`) and the UK (`UK`) are excluded. Species remain
-separate. Country presence is the mean of the regional presence indicators,
-that is, the fraction of NUTS-3 regions with a retained observation. Regions
-are equally weighted. A zero means no retained observation, not biological absence. The
-existing one-month lag is preserved: each target month uses records from the
-previous month, including December for January.
-
-## Country-month combination
+## NUTS-3 monthly combination
 
 Run the monthly preprocessing pipeline with:
 
@@ -125,13 +95,13 @@ paths are configured in `configs/preprocessing/monthly.yaml`. The human-case
 preprocessor provides the target and its horizon-aligned history features.
 Environment and animal observations have a one-month baseline lag; demographic
 features use preceding years. Their rows are shifted by `horizon_months - 1`
-before joining on country and target month. The
+before joining on region and target month. The
 combiner loads earlier feature years where needed. `same_month_last_year_cases`
 remains relative to the target month and is not shifted again.
 
 The Parquet output includes the target date (`year`, `month`) and prediction
 origin (`origin_year`, `origin_month`). Treat all four date columns and
-`country_id` as metadata when configuring the model. Rows with no available
+`nuts_id` as metadata when configuring the model. Rows with no available
 human or selected feature values are removed; individual missing features are
 preserved. The output name records the period, horizon, seed and selection.
 
@@ -189,8 +159,7 @@ leakage-safe prospective forecasting dataset.
 
 ## Geographic and Target Assumptions
 
-Country-month output uses country identifiers; the yearly POC uses NUTS-3
-identifiers. Historical demographic data may require conversion between NUTS editions; see the
+Monthly and yearly POC outputs use NUTS-3 identifiers. Historical demographic data may require conversion between NUTS editions; see the
 [geographic utilities](../geo/README.md). Switzerland and the United Kingdom
 are excluded from ECDC NUTS-3 target zero-filling because the source does not
 provide surveillance coverage at that level. See the [data guide](../../../data/README.md)

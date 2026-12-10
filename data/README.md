@@ -82,13 +82,8 @@ from this ECDC target source because they are not monitored at that geographic
 level. They must not be zero-filled: a missing target for them represents absent
 surveillance coverage, not evidence of zero cases.
 
-Monthly country targets are read from `data/raw/human_monthly/DataExtraction.csv`.
-Country-level demographic preprocessing additionally uses World Bank API JSON
-snapshots in `data/raw/world_bank/`: `population_density.json`,
-`gdp_per_capita.json`, `population_0_14.json`, `population_15_64.json`, and
-`population_65_plus.json`. Each file must contain a complete single-page API
-response. Record the download date when updating these snapshots; historical
-values may be revised.
+Monthly human case data are configured at
+`data/raw/human_monthly/DataExtraction_08122026.csv`.
 
 ## Provenance and License
 

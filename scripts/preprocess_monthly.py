@@ -1,4 +1,4 @@
-"""Build the country-month dataset for a configurable forecast horizon."""
+"""Build the NUTS-3 monthly dataset for a configurable forecast horizon."""
 
 import logging
 import sys
@@ -10,17 +10,18 @@ from omegaconf import DictConfig
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from zoonotic_risk_prediction.paths import PROJECT_ROOT
-from zoonotic_risk_prediction.preprocessing.animal import preprocess_animal_country
+from zoonotic_risk_prediction.preprocessing.animal import preprocess_animal
 from zoonotic_risk_prediction.preprocessing.combine import (
     combine_to_parquet,
     select_features,
 )
 from zoonotic_risk_prediction.preprocessing.demographics import (
-    preprocess_demographics_country,
+    preprocess_density,
+    preprocess_gdp,
+    preprocess_population,
+    preprocess_urban_rural,
 )
-from zoonotic_risk_prediction.preprocessing.environment import (
-    preprocess_environment_country,
-)
+from zoonotic_risk_prediction.preprocessing.environment import preprocess_environment
 from zoonotic_risk_prediction.preprocessing.human_cases import preprocess_human_cases
 
 
@@ -28,31 +29,22 @@ from zoonotic_risk_prediction.preprocessing.human_cases import preprocess_human_
     version_base=None, config_path="../configs/preprocessing", config_name="monthly"
 )
 def main(cfg: DictConfig) -> None:
-    """Run the selected country preprocessors and write the combined dataset."""
+    """Run the selected regional preprocessors and write the combined dataset."""
     sources = {
         name: PROJECT_ROOT / Path(str(path)) for name, path in cfg.sources.items()
     }
 
-    def demographics(source: Path, end_year: int, years: int):
-        return preprocess_demographics_country(
-            source,
-            sources["density"],
-            sources["gdp"],
-            sources["urban_rural"],
-            end_year,
-            years,
-        )
-
     preprocessors = {
-        "environment": preprocess_environment_country,
-        "animal": preprocess_animal_country,
-        "demographics": demographics,
+        "environment": preprocess_environment,
+        "animal": preprocess_animal,
+        "density": preprocess_density,
+        "gdp": preprocess_gdp,
+        "population": preprocess_population,
+        "urban_rural": preprocess_urban_rural,
     }
     requested = list(cfg.features) if cfg.features is not None else None
     selected = select_features(preprocessors, requested, list(cfg.exclude))
     required = {"targets", *selected}
-    if "demographics" in selected:
-        required.update({"density", "gdp", "urban_rural"})
     for name in required:
         if not sources[name].exists():
             raise FileNotFoundError(f"Missing source for {name}: {sources[name]}")

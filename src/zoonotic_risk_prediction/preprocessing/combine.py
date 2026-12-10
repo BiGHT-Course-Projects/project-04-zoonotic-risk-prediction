@@ -8,7 +8,6 @@ from pathlib import Path
 
 import polars as pl
 
-from zoonotic_risk_prediction.preprocessing.human_cases import COUNTRY_KEYS
 from zoonotic_risk_prediction.preprocessing.temporal import shift_months
 
 REGIONAL_MONTHLY_KEYS = ("nuts_id", "year", "month")
@@ -60,7 +59,7 @@ def output_path(
     )
     return (
         output_dir
-        / f"features_country_{period}_h{horizon_months}_seed{target_seed}_{contents}.parquet"
+        / f"features_nuts3_{period}_h{horizon_months}_seed{target_seed}_{contents}.parquet"
     )
 
 
@@ -192,11 +191,13 @@ def combine_features(
     combined = target_preprocessor(
         target_source, end_year, years, horizon_months, target_seed
     )
-    _validate_frame(combined, "targets", key_columns=COUNTRY_KEYS, target=True)
+    _validate_frame(combined, "targets", key_columns=REGIONAL_MONTHLY_KEYS, target=True)
     logger.info("Targets: %s rows", combined.height)
 
     feature_columns = [
-        column for column in combined.columns if column not in (*COUNTRY_KEYS, "target")
+        column
+        for column in combined.columns
+        if column not in (*REGIONAL_MONTHLY_KEYS, "target")
     ]
     # Environment and animal rows already include a one-month observation lag.
     # Shift all baseline feature rows further for longer horizons.
@@ -213,14 +214,18 @@ def combine_features(
         frame = preprocessors[name](
             sources[name], feature_end, feature_end - feature_start + 1
         )
-        _validate_frame(frame, name, key_columns=COUNTRY_KEYS)
+        _validate_frame(frame, name, key_columns=REGIONAL_MONTHLY_KEYS)
         frame = shift_months(frame, shift)
-        columns = [column for column in frame.columns if column not in COUNTRY_KEYS]
+        columns = [
+            column for column in frame.columns if column not in REGIONAL_MONTHLY_KEYS
+        ]
         if not columns:
             raise ValueError(f"{name} has no feature columns")
         if overlap := set(columns).intersection(combined.columns):
             raise ValueError(f"{name} duplicates existing columns: {sorted(overlap)}")
-        combined = combined.join(frame, on=COUNTRY_KEYS, how="left", validate="1:1")
+        combined = combined.join(
+            frame, on=REGIONAL_MONTHLY_KEYS, how="left", validate="1:1"
+        )
         feature_columns.extend(columns)
         feature_missing = pl.all_horizontal(
             *[_is_missing(column, combined.schema[column]) for column in columns]
@@ -236,12 +241,12 @@ def combine_features(
         )
 
     combined = _remove_rows_without_features(
-        combined, feature_columns, COUNTRY_KEYS, logger
+        combined, feature_columns, REGIONAL_MONTHLY_KEYS, logger
     )
     origin = pl.col("year") * 12 + pl.col("month") - 1 - horizon_months
     return combined.with_columns(
         (origin // 12).alias("origin_year"), (origin % 12 + 1).alias("origin_month")
-    ).sort(*COUNTRY_KEYS)
+    ).sort(*REGIONAL_MONTHLY_KEYS)
 
 
 def combine_yearly_poc_features(

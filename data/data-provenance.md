@@ -13,8 +13,8 @@ Complete this file before using data. For each dataset, document:
 - **Coverage:** January 2010–September 2026; 34–72°N, 25°W–40°E; 0.25° grid; 10 variables.
 - **Download date:** 8 october 2026.
 - **Processing:** Monthly grid values are mapped to NUTS-3 regions, averaged and
-  labelled for the following month. Country summaries use full-region area
-  weights and regional minimum/maximum for temperature and precipitation.
+  labelled for the following month. Regional means use equally weighted
+  retained grid points.
 - **Limitations:** model estimates; monthly means hide daily extremes; grid cells miss local conditions. Recent ERA5T values may be revised.
 
 

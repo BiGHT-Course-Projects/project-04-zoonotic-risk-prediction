@@ -1,5 +1,5 @@
 EUROPE_BOUNDS = (-25, 34, 40, 72)
-EXCLUDED_COUNTRIES = ("CH", "UK")
+EXCLUDED_COUNTRIES = ("CH", "UK", "XK")
 
 GAUL_TO_NUTS3_2021 = {
     # Serbia
@@ -36,4 +36,25 @@ GAUL_TO_NUTS3_2021 = {
     "ALG1332": "AL034",  # Pogradec → Korçë
     "ALG1338": "AL022",  # Tirane → Tiranë
     "ALG1340": "AL035",  # Vlore → Vlorë
+    # Montenegro: one level-3 statistical region
+    "MEG125351": "ME000",
+    "MEG125355": "ME000",
+    "MEG125365": "ME000",
+}
+
+NUTS_TO_NUTS3_2021 = {
+    # Netherlands: 2024 → 2021; no 2024 conversion matrix
+    "NL361": "NL332",
+    "NL362": "NL333",
+    "NL363": "NL337",
+    "NL365": "NL33B",
+    "NL366": "NL33C",
+    # Not covered by the level-3 historical matrices
+    "FRY5": "FRY50",
+    "DE3": "DE300",
+}
+
+TO_NUTS3_2021 = {
+    **GAUL_TO_NUTS3_2021,
+    **NUTS_TO_NUTS3_2021,
 }

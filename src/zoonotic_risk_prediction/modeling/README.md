@@ -33,6 +33,7 @@ The generic pipeline currently runs these proof-of-concept components:
 | --- | --- | --- |
 | `split` | `temporal` | `TemporalSplitter`, which trains before `test_year` and tests from that year onward. |
 | `model` | `xgboost` | Direct `xgboost.XGBRegressor` baseline. |
+| `model` | `xgboost_quantile` | XGBoost quantile regression with configurable quantiles. |
 | `model` | `negative_binomial` | Project `NegativeBinomialRegressor`; see the [model guide](../models/README.md). |
 
 The [configuration guide](../../../configs/README.md) is the source of truth
@@ -117,6 +118,9 @@ outputs/train/<date>/<time>/
 ├── model.joblib          # Serialized fitted model
 ├── feature_names.json    # Required feature names in input order
 ├── predictions.parquet   # Metadata, target, prediction, partition
+├── shap_values.parquet   # XGBoost only: individual feature contributions
+├── shap_importance.parquet # XGBoost only: partition-level importance
+├── feature_importance.parquet # XGBoost only: native tree importance
 └── train.log             # Hydra and training log output
 ```
 
@@ -125,6 +129,94 @@ outputs/train/<date>/<time>/
 predictions in the evaluation notebooks to develop and validate metric
 definitions. See [outputs/README.md](../../../outputs/README.md) for artifact
 details and the shared evaluation outputs.
+
+## XGBoost quantiles and explanations
+
+Run point and quantile models as separate experiments on the same dataset and
+split. The current default dataset is still the yearly POC:
+
+```bash
+uv run python scripts/train.py split=temporal model=xgboost
+uv run python scripts/train.py split=temporal model=xgboost_quantile
+uv run python scripts/train.py split=temporal model=xgboost_quantile 'model.quantile_alpha=[0.1,0.9]'
+```
+
+Quantiles default to 0.05, 0.5, and 0.95. Their predictions are named
+`prediction_q0.05`, `prediction_q0.5`, and `prediction_q0.95`; arbitrary
+distinct values between 0 and 1 can be configured. The point model retains
+its `prediction` column. Quantile predictions are not automatically sorted,
+clipped, or calibrated. Check for crossing, coverage, and interval width on
+future periods. If sample weighting is enabled, quantiles reflect the weighted
+training objective and are not automatically ordinary outcome quantiles.
+
+For XGBoost models, `shap_values.parquet` has one row per observation and
+prediction output, including the original metadata, partition,
+`prediction_output`, `base_value`, and a `contributions` struct keyed by
+feature name. Contributions plus the base value sum to the raw prediction
+margin. For these regression objectives, this is the predicted case count.
+`shap_importance.parquet` groups by partition, output, and feature and reports
+`mean_abs_shap` and `mean_shap`.
+
+`feature_importance.parquet` provides XGBoost's native tree scores for every
+feature, including zeros for features not used in splits. `weight` is the
+number of splits, `gain` and `cover` are averages across splits, and
+`total_gain` and `total_cover` are the corresponding totals. `gain_normalized`
+divides each feature's average gain by the sum of average gains, matching the
+standard normalized gain importance. These scores describe the fitted trees,
+not a particular evaluation partition. For multi-quantile models they aggregate
+across outputs; use the SHAP summary for output-specific importance. Native
+scores include all stored trees, including any after an early-stopping iteration.
+
+### Comparing the two global importance measures
+
+The two files summarize different aspects of a fitted model:
+
+| | Native XGBoost (`feature_importance.parquet`) | Global SHAP (`shap_importance.parquet`) |
+| --- | --- | --- |
+| Question | How did the fitted trees use each feature in their splits? | How much did each feature contribute to predictions for these particular rows? |
+| Data | Statistics recorded while fitting the trees on the training data. There is one score per feature for the fitted model, not per partition. | SHAP values calculated on the rows in each train, test, or validation partition. The same model can have different importance on different populations. |
+| Main score | `gain` is XGBoost's average gain over splits using the feature. `gain_normalized` divides this value by the sum of average gains across features; it is not the fraction of `total_gain`. | `mean_abs_shap` is the mean of the absolute per-row SHAP contributions. It measures the average size of the contribution, ignoring direction. |
+| Direction | Gain, split counts, and cover do not indicate whether a feature increases or decreases predictions. | `mean_shap` is the average signed contribution. Positive and negative contributions can cancel, so it is not a measure of overall strength. |
+| Multiple quantiles | Native scores aggregate the fitted trees across quantile outputs. | Scores are reported separately for each `prediction_output`, such as `prediction_q0.05` or `prediction_q0.95`. |
+
+For example, a feature may have high training gain because it helps the trees
+split training observations, but low mean absolute SHAP on the test set if its
+contributions are small for those test observations. The reverse difference in
+ranking is also possible. The scores have different definitions and scales:
+do not compare a normalized gain value directly with a SHAP value. For the
+current regression objectives, SHAP contributions are in predicted case-count
+units; gain is a tree-training score. Neither is a causal effect.
+
+Use the native scores as an overview of the fitted model and compare SHAP
+summaries across training and later validation periods. Correlated features can
+share or substitute for each other's importance. Use these rankings to propose
+feature subsets, then retrain and compare them on temporal validation data;
+reserve the final test period for evaluation after feature selection.
+
+For new inputs, load `model.joblib` and `feature_names.json`, prepare a numeric
+NumPy matrix in that exact feature order, and call the same explanation helper:
+
+```python
+import json
+import joblib
+from zoonotic_risk_prediction.modeling.xgboost_explanations import (
+    explain_xgboost,
+    prediction_columns,
+)
+
+model = joblib.load(run_dir / "model.joblib")
+feature_names = json.loads((run_dir / "feature_names.json").read_text())
+# features: NumPy matrix in feature_names order; metadata: one row per input.
+predictions = model.predict(features)
+explanations = explain_xgboost(
+    model, features, feature_names, metadata, "inference", prediction_columns(model)
+)
+```
+
+The example assumes `run_dir`, `features`, and `metadata` are supplied by the
+caller. Metadata must preserve input order; missing feature values should use
+NaN, as in training. Older runs do not contain the SHAP files but their saved
+XGBoost models can be explained with this helper when their inputs are available.
 
 ## Add A Splitter
 

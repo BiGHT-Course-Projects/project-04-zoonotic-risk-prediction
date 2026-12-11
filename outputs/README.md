@@ -46,7 +46,13 @@ Each training-run directory contains:
 | `feature_names.json` | Ordered feature names supplied to the trained model. |
 | `model.joblib` | Serialized fitted model. |
 | `predictions.parquet` | Row-level train and test predictions, targets, metadata, and partition labels. |
+| `shap_values.parquet` | XGBoost: per-row, per-output SHAP contributions and base values. |
+| `shap_importance.parquet` | XGBoost: mean absolute and signed contributions by feature, partition, and output. |
+| `feature_importance.parquet` | XGBoost: native tree split, gain, and cover scores for every feature. |
 | `train.log` | Training log. |
+
+Native tree importance and global SHAP importance measure different things;
+see the [comparison in the modeling guide](../src/zoonotic_risk_prediction/modeling/README.md#comparing-the-two-global-importance-measures).
 
 The timestamp uniquely identifies a run. Record it when referring to a model
 or using its predictions in an evaluation notebook.

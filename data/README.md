@@ -83,7 +83,7 @@ level. They must not be zero-filled: a missing target for them represents absent
 surveillance coverage, not evidence of zero cases.
 
 Monthly human case data are configured at
-`data/raw/human_monthly/DataExtraction_08122026.csv`.
+`data/raw/human_monthly/final_targets.csv`.
 
 ## Provenance and License
 

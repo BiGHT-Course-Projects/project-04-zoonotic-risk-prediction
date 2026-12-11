@@ -124,6 +124,43 @@ def convert_row_to_2021_nuts_version(
     return results
 
 
+# Unlike the edition-specific converter, this resolves codes whose source
+# edition is unknown and checks that historical mappings agree.
+@lru_cache(maxsize=4096)
+def resolve_nuts3_2021(code: str) -> str | None:
+    """Resolve an identifier to one 2021 region without assuming its edition.
+
+    Historical editions must agree on a single destination. Ambiguous, split,
+    invalid and unknown codes return None; manual mappings are a fallback for
+    codes absent from the historical matrices.
+    """
+    from zoonotic_risk_prediction.constants import TO_NUTS3_2021
+
+    valid_ids = set(_load_nuts3_ids())
+    if code in valid_ids:
+        return code
+    candidates = set()
+    for edition in (2006, 2010, 2013, 2016):
+        matrix = load_matrix(edition)
+        if code not in matrix[f"code_v{edition}"].dropna().tolist():
+            continue
+        try:
+            converted = convert_row_to_2021_nuts_version(code, 1, edition)
+        except ValueError:
+            return None
+        candidates.add(frozenset(row[0] for row in converted))
+    if candidates:
+        if len(candidates) == 1:
+            destinations = next(iter(candidates))
+            if len(destinations) == 1:
+                destination = next(iter(destinations))
+                if destination in valid_ids:
+                    return destination
+        return None
+    manual = TO_NUTS3_2021.get(code)
+    return manual if manual in valid_ids else None
+
+
 def get_nuts3_id_within_distance(
     longitude: Any, latitude: Any, max_distance_km: Any = 15
 ) -> tuple[str | None, float | None]:

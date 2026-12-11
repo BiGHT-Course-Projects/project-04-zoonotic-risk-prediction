@@ -159,12 +159,15 @@ def _prepare_dynamic_annual(
     """Filter each required source year to its edition and convert annually.
 
     Population zeros are dropped before conversion when ``zero_is_missing``.
-    Years outside the supported edition schedule raise if they contain values.
+    Source years before 2008 are ignored; later unsupported years raise if
+    they contain values.
     """
     if years < 1:
         raise ValueError("years must be at least 1")
     required_years = sorted(
-        year for year in source_years if end_year - years - 4 <= year < end_year
+        year
+        for year in source_years
+        if max(2008, end_year - years - 4) <= year < end_year
     )
     empty = pl.DataFrame(
         schema={"nuts_id": pl.String, "source_year": pl.Int64, value_column: pl.Float64}

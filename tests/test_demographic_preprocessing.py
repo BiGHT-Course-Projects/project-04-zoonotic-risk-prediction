@@ -37,20 +37,55 @@ def test_unsupported_source_year_fails(year: int) -> None:
 
 
 def test_unsupported_source_year_only_fails_for_usable_values() -> None:
-    data = pl.DataFrame({"geo": ["FRI12"], "2007": [":"]})
+    data = pl.DataFrame({"geo": ["FRI12"], "2027": [":"]})
     assert demographics._prepare_dynamic_annual(
-        data, [2007], "feature", 2012, 1, is_rate=True, weight="areaKm"
+        data, [2027], "feature", 2028, 1, is_rate=True, weight="areaKm"
     ).is_empty()
-    with pytest.raises(ValueError, match="observation year 2007"):
+    with pytest.raises(ValueError, match="observation year 2027"):
         demographics._prepare_dynamic_annual(
-            data.with_columns(pl.lit("10").alias("2007")),
-            [2007],
+            data.with_columns(pl.lit("10").alias("2027")),
+            [2027],
             "feature",
-            2012,
+            2028,
             1,
             is_rate=True,
             weight="areaKm",
         )
+
+
+def test_density_ignores_pre_2008_and_averages_available_years(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "density.tsv"
+    source.write_text(
+        "freq,unit,geo\\TIME_PERIOD\t2007\t2008\t2009\t2010\t2011\n"
+        "A,PER_KM2,FRI12\t999\t10\t:\t20\t30\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(demographics, "_load_nuts3_ids", lambda edition: ("FRI12",))
+    monkeypatch.setattr(
+        demographics,
+        "_convert_annual",
+        lambda annual, source_version, value_column, **kwargs: annual.select(
+            "nuts_id", value_column
+        ),
+    )
+
+    result = demographics.preprocess_density(source, end_year=2012, years=1)
+
+    assert result.height == 12
+    assert result["population_density"].to_list() == pytest.approx(
+        [math.log1p(20)] * 12
+    )
+
+
+def test_pre_2008_only_source_produces_empty_features(tmp_path: Path) -> None:
+    source = tmp_path / "density.tsv"
+    source.write_text(
+        "freq,unit,geo\\TIME_PERIOD\t2007\nA,PER_KM2,FRI12\t10\n",
+        encoding="utf-8",
+    )
+    assert demographics.preprocess_density(source, end_year=2008, years=1).is_empty()
 
 
 def test_load_nuts3_ids_reads_only_the_requested_edition(tmp_path: Path) -> None:

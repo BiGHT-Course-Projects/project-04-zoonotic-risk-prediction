@@ -140,7 +140,7 @@ def resolve_nuts3_2021(code: str) -> str | None:
     candidates = set()
     for edition in (2006, 2010, 2013, 2016):
         matrix = load_matrix(edition)
-        if not matrix[f"code_v{edition}"].eq(code).any():
+        if code not in matrix[f"code_v{edition}"].dropna().tolist():
             continue
         try:
             converted = convert_row_to_2021_nuts_version(code, 1, edition)

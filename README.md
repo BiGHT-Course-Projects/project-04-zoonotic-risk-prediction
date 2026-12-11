@@ -41,7 +41,7 @@ Choose one of the following paths:
 
 | Goal | What to download | Command |
 | --- | --- | --- |
-| Run preprocessing and training | The complete `data/` folder from the shared Drive | `uv run python scripts/preprocess_yearly_poc.py`, then a training command below |
+| Run preprocessing and training | The complete `data/` folder from the shared Drive | `uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py`, then a training command below |
 | Train from prepared features | `data/preprocessed/features_yearly_poc_2022-2025_all.parquet` | A training command below |
 | Explore saved results in the UI | The `outputs/` folder from the shared Drive | `uv run python scripts/serve_ui.py` |
 

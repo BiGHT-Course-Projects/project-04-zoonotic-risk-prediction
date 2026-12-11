@@ -10,7 +10,7 @@ models, predictions, logs, or other run outputs unless explicitly approved.
 Running:
 
 ```bash
-uv run python scripts/preprocess_yearly_poc.py
+uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py
 ```
 
 creates Hydra run metadata and logs under:
@@ -47,7 +47,13 @@ Each training-run directory contains:
 | `model.joblib` | Serialized fitted model. |
 | `metrics.json` | Final metrics grouped by train, test, and any validation partition. |
 | `predictions.parquet` | Row-level train and test predictions, targets, metadata, and partition labels. |
+| `shap_values.parquet` | XGBoost: per-row, per-output SHAP contributions and base values. |
+| `shap_importance.parquet` | XGBoost: mean absolute and signed contributions by feature, partition, and output. |
+| `feature_importance.parquet` | XGBoost: native tree split, gain, and cover scores for every feature. |
 | `train.log` | Training log. |
+
+Native tree importance and global SHAP importance measure different things;
+see the [comparison in the modeling guide](../src/zoonotic_risk_prediction/modeling/README.md#comparing-the-two-global-importance-measures).
 
 The timestamp uniquely identifies a run. Record it when referring to a model
 or using its predictions in an evaluation notebook.

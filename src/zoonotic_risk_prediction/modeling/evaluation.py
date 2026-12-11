@@ -1,5 +1,7 @@
 """Calculate regression metrics and prepare predictions for persistence."""
 
+from collections.abc import Sequence
+
 import numpy as np
 import polars as pl
 from numpy.typing import NDArray
@@ -44,6 +46,7 @@ def prediction_frame(
     indices: NDArray[np.int64],
     predictions: NDArray[np.float64],
     partition: str,
+    prediction_columns: Sequence[str] = ("prediction",),
 ) -> pl.DataFrame:
     """Return metadata, observed target, and predictions for one partition."""
     if not partition:
@@ -52,11 +55,19 @@ def prediction_frame(
         raise ValueError("Prediction indices must be a non-empty one-dimensional array")
     if np.any(indices < 0) or np.any(indices >= dataset.features.height):
         raise ValueError("Prediction indices are outside the dataset row range")
-    if predictions.ndim != 1 or predictions.shape[0] != indices.shape[0]:
+    if predictions.ndim == 1:
+        predictions = predictions[:, None]
+    if predictions.ndim != 2 or predictions.shape != (
+        indices.shape[0],
+        len(prediction_columns),
+    ):
         raise ValueError("Predictions must align with the selected dataset rows")
 
     return dataset.metadata.gather(indices).with_columns(
         dataset.target.gather(indices),
-        pl.Series("prediction", predictions),
+        *[
+            pl.Series(name, predictions[:, i])
+            for i, name in enumerate(prediction_columns)
+        ],
         pl.lit(partition).alias("partition"),
     )

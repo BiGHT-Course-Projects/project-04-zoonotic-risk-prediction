@@ -9,8 +9,11 @@ making runs reproducible while allowing command-line overrides.
 Run these commands from the repository root:
 
 ```bash
+# Build the NUTS-3 monthly feature dataset.
+uv run python scripts/preprocess_monthly.py horizon_months=1
+
 # Build the yearly POC feature dataset.
-uv run python scripts/preprocess_yearly_poc.py
+uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py
 
 # Train the weighted XGBoost yearly POC.
 uv run python scripts/train.py experiment=xgboost_yearly_poc
@@ -70,9 +73,11 @@ configs/
 │       ├── negative_binomial_yearly_poc.yaml
 │       └── xgboost_yearly_poc.yaml
 └── preprocessing/
-    ├── config.yaml
-    └── yearly_poc.yaml
+    └── monthly.yaml
 ```
+
+The yearly POC preprocessing configuration is stored with its entry point in
+`src/zoonotic_risk_prediction/yearly_poc/`.
 
 - `modeling/config.yaml` is the modeling composition root. Its `defaults` list selects one
   configuration from each group.
@@ -333,10 +338,10 @@ The open-source-target POC uses annual ECDC targets for 2022–2025 and averages
 available monthly feature values within each target year:
 
 ```bash
-uv run python scripts/preprocess_yearly_poc.py
+uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py
 ```
 
-`configs/preprocessing/yearly_poc.yaml` controls the POC time range, selected
+`src/zoonotic_risk_prediction/yearly_poc/yearly_poc.yaml` controls the POC time range, selected
 feature preprocessors, input locations, and output location:
 
 | Setting | Default | Meaning |
@@ -351,13 +356,13 @@ feature preprocessors, input locations, and output location:
 For example, rebuild only demographic and environmental features for 2022--2025:
 
 ```bash
-uv run python scripts/preprocess_yearly_poc.py features='[density,gdp,population,urban_rural,environment]'
+uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py features='[density,gdp,population,urban_rural,environment]'
 ```
 
 Override the time range for one run without editing the YAML file:
 
 ```bash
-uv run python scripts/preprocess_yearly_poc.py end_year=2024 years=3
+uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py end_year=2024 years=3
 ```
 
 Source and output paths are relative to the repository root unless absolute.

@@ -146,8 +146,10 @@ def test_preprocessing_cleans_maps_fills_missing_regions_and_averages(
     source = tmp_path / "environment.nc"
     _write_netcdf(
         source,
-        ["2020-01-01", "2020-02-01"],
-        np.array([[[999.0, 280.0, 284.0]], [[999.0, np.nan, 294.0]]]),
+        ["2019-12-01", "2020-01-01", "2020-02-01"],
+        np.array(
+            [[[999.0, 270.0, 274.0]], [[999.0, 280.0, 284.0]], [[999.0, np.nan, 294.0]]]
+        ),
     )
     # REGION_B has no grid centres. Its closest retained point is (6.75, 46.5).
     regions = gpd.GeoDataFrame(
@@ -174,12 +176,21 @@ def test_preprocessing_cleans_maps_fills_missing_regions_and_averages(
     assert result.select("nuts_id", "year", "month").rows() == [
         ("REGION_A", 2020, 1),
         ("REGION_A", 2020, 2),
+        ("REGION_A", 2020, 3),
         ("REGION_B", 2020, 1),
         ("REGION_B", 2020, 2),
+        ("REGION_B", 2020, 3),
     ]
     for index, name in enumerate(environment.VARIABLES):
         assert result.get_column(name).to_list() == pytest.approx(
-            [282 + index, 294 + index, 284 + index, 294 + index]
+            [
+                272 + index,
+                282 + index,
+                294 + index,
+                274 + index,
+                284 + index,
+                294 + index,
+            ]
         )
 
     mapped = environment._map_to_nuts3(
@@ -194,105 +205,45 @@ def test_preprocessing_cleans_maps_fills_missing_regions_and_averages(
     assert environment._fill_missing_nuts3(filled).to_dicts() == filled.to_dicts()
 
 
-def test_country_aggregation_weights_regional_means_and_retains_periods(caplog) -> None:
-    """Weight regional values by area and warn about unmatched regions."""
-    areas = pl.DataFrame(
-        {
-            "nuts_id": ["AA1", "AA2", "AA3", "BB1", "CH1", "UK1"],
-            "country_id": ["AA", "AA", "AA", "BB", "CH", "UK"],
-            "area_km2": [100.0, 200.0, 100.0, 20.0, 10.0, 10.0],
-        }
-    )
-    regional = pl.DataFrame(
-        {
-            "nuts_id": ["AA1", "AA2", "AA3", "AA1", "BB1", "CH1", "UK1", "UNKNOWN"],
-            "year": [2020] * 8,
-            "month": [1, 1, 1, 2, 1, 1, 1, 1],
-            **{
-                name: [10.0, 14.0, 18.0, 5.0, 20.0, 1.0, 1.0, 1.0]
-                for name in environment.VARIABLES
-            },
-        }
-    ).with_columns(pl.Series("d2m", [None, 14.0, 18.0, None, 20.0, 1.0, 1.0, 1.0]))
-
-    result = environment._aggregate_environment_to_country(regional, areas)
-
-    assert result.select("country_id", "year", "month").rows() == [
-        ("AA", 2020, 1),
-        ("AA", 2020, 2),
-        ("BB", 2020, 1),
-    ]
-    january = result.row(0, named=True)
-    assert january["t2m_area_mean"] == pytest.approx(14.0)
-    assert january["t2m_region_min"] == 10.0
-    assert january["t2m_region_max"] == 18.0
-    assert january["tp_region_min"] == 10.0
-    assert january["tp_region_max"] == 18.0
-    assert january["d2m_area_mean"] == pytest.approx((14 * 200 + 18 * 100) / 300)
-    assert result.row(1, named=True)["d2m_area_mean"] is None
-    assert len(result.columns) == 17
-    assert "no region-to-country mapping" in caplog.text
-
-
-@pytest.mark.parametrize(
-    "areas, message",
-    [
-        (
-            pl.DataFrame({"nuts_id": ["A"], "country_id": ["AA"], "area_km2": [0.0]}),
-            "positive finite",
-        ),
-        (
-            pl.DataFrame({"nuts_id": ["A"], "country_id": [None], "area_km2": [1.0]}),
-            "country code",
-        ),
-    ],
-)
-def test_country_aggregation_rejects_invalid_reference(
-    areas: pl.DataFrame, message: str
+def test_regional_preprocessor_leaves_missing_previous_december_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    regional = _weather_rows([6.5], [1], [280.0]).with_columns(
-        pl.lit("A").alias("nuts_id")
-    )
-    with pytest.raises(ValueError, match=message):
-        environment._aggregate_environment_to_country(regional, areas)
-
-
-def test_region_areas_use_reference_country_and_geodesic_area(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+    source = tmp_path / "weather.nc"
+    _write_netcdf(source, ["2020-01-01"], np.array([[[0.0, 280.0, 280.0]]]))
     regions = gpd.GeoDataFrame(
-        {"NUTS_ID": ["REGION_A"], "CNTR_CODE": ["EL"]},
-        geometry=[box(0, 45, 1, 46)],
+        {"NUTS_ID": ["FR001"]}, geometry=[box(6.4, 46.4, 6.9, 46.6)], crs=4326
+    )
+    monkeypatch.setattr(environment, "_load_nuts3_regions", lambda: regions)
+    monkeypatch.setattr(
+        environment,
+        "get_nuts3_id_from_coordinates",
+        lambda lon, lat: "FR001" if lon > 6 else None,
+    )
+    result = environment.preprocess_environment(source, 2020, 1)
+    assert result.select("year", "month", "t2m").rows() == [(2020, 2, 280.0)]
+
+
+def test_unused_future_observation_does_not_change_regional_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "weather.nc"
+    _write_netcdf(
+        source,
+        ["2020-01-01", "2020-12-01"],
+        np.array([[[0.0, 10.0, np.nan]], [[0.0, 10.0, 99.0]]]),
+    )
+    regions = gpd.GeoDataFrame(
+        {"NUTS_ID": ["A", "B"]},
+        geometry=[box(6.4, 46.4, 6.6, 46.6), box(6.7, 46.4, 6.8, 46.6)],
         crs=4326,
     )
-    from zoonotic_risk_prediction.geo import nuts3
-
-    monkeypatch.setattr(nuts3, "_load_nuts3_regions", lambda: regions)
-    result = environment._region_country_areas()
-    assert result.select("nuts_id", "country_id").row(0) == ("REGION_A", "EL")
-    assert 8000 < result["area_km2"].item() < 9000
-
-
-def test_country_preprocessor_reuses_regional_preprocessor(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    regional = _weather_rows([6.5], [1], [280.0]).with_columns(
-        pl.lit("A").alias("nuts_id")
+    monkeypatch.setattr(environment, "_load_nuts3_regions", lambda: regions)
+    monkeypatch.setattr(
+        environment,
+        "get_nuts3_id_from_coordinates",
+        lambda lon, lat: "A" if lon == 6.5 else "B" if lon == 6.75 else None,
     )
-    areas = pl.DataFrame({"nuts_id": ["A"], "country_id": ["AA"], "area_km2": [10.0]})
-    calls = []
-
-    def preprocess(source: Path, end_year: int, years: int) -> pl.DataFrame:
-        calls.append((source, end_year, years))
-        return regional
-
-    monkeypatch.setattr(environment, "preprocess_environment", preprocess)
-    monkeypatch.setattr(environment, "_region_country_areas", lambda: areas)
-    result = environment.preprocess_environment_country(Path("test.nc"), 2020, 1)
-    assert calls == [(Path("test.nc"), 2020, 1)]
-    assert result.select("country_id", "year", "month", "t2m_area_mean").row(0) == (
-        "AA",
-        2020,
-        1,
-        280.0,
-    )
+    result = environment.preprocess_environment(source, 2020, 1)
+    assert result.filter(pl.col("nuts_id") == "B").select("month", "t2m").rows() == [
+        (2, 10.0)
+    ]

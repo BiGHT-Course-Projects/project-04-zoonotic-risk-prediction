@@ -1,10 +1,10 @@
-"""Load monthly ERA5 NetCDF data and average grid points by NUTS3.
+"""Load monthly ERA5 data and average grid points by NUTS3 with a one-month lag.
 
 Returns nuts_id | year | month | <ERA5 variables>, preserving source units.
-Rows missing any selected measurement are removed before aggregation.
+Each target month uses the previous month's observations. Rows missing any
+selected measurement are removed before aggregation.
 """
 
-import logging
 from pathlib import Path
 
 import numpy as np
@@ -12,15 +12,14 @@ import polars as pl
 import xarray as xr
 from shapely.geometry import box
 
-from zoonotic_risk_prediction.constants import EUROPE_BOUNDS, EXCLUDED_COUNTRIES
+from zoonotic_risk_prediction.constants import EUROPE_BOUNDS
 from zoonotic_risk_prediction.geo.nuts3 import (
     _load_nuts3_regions,
-    _region_country_areas,
     get_nuts3_id_from_coordinates,
 )
+from zoonotic_risk_prediction.preprocessing.temporal import shift_months
 
 VARIABLES = ["t2m", "d2m", "tp", "swvl1", "swvl2", "si10", "e", "ro", "tcc", "sp"]
-_LOGGER = logging.getLogger(__name__)
 
 
 def _read_environment(source: Path) -> pl.DataFrame:
@@ -84,6 +83,8 @@ def _average_by_nuts3(data: pl.DataFrame) -> pl.DataFrame:
 
 def _fill_missing_nuts3(data: pl.DataFrame) -> pl.DataFrame:
     """Assign each missing region the nearest mapped weather point."""
+    if data.is_empty():
+        return data
     regions = _load_nuts3_regions()
     missing = regions[
         ~regions["NUTS_ID"].isin(data["nuts_id"].unique().to_list())
@@ -118,79 +119,15 @@ def _fill_missing_nuts3(data: pl.DataFrame) -> pl.DataFrame:
 
 
 def preprocess_environment(source: Path, end_year: int, years: int) -> pl.DataFrame:
-    """Return monthly NUTS3 means, giving each retained grid point equal weight for the requested years, including end_year."""
+    """Return regional monthly means using observations from the previous month."""
     if years < 1:
         raise ValueError("years must be at least 1")
     start_year = end_year - years + 1
 
     data = _read_environment(source)
-    data = data.filter(pl.col("year").is_between(start_year, end_year))
+    # Shift first so the filter includes the previous December, but not future data.
+    data = shift_months(data, 1).filter(pl.col("year").is_between(start_year, end_year))
     data = _remove_null_rows(data)
     data = _map_to_nuts3(data)
     data = _fill_missing_nuts3(data)
-    data = _average_by_nuts3(data)
-    return data
-
-
-def _aggregate_country_values(mapped: pl.DataFrame) -> pl.DataFrame:
-    """Calculate area-weighted means and regional extremes for each country-month."""
-    expressions = []
-    for name in VARIABLES:
-        valid = pl.col(name).is_not_null() & pl.col(name).is_finite().fill_null(False)
-        values = pl.col(name).filter(valid)
-        weights = pl.col("area_km2").filter(valid)
-        expressions.append(
-            pl.when(weights.sum() > 0)
-            .then((values * weights).sum() / weights.sum())
-            .otherwise(None)
-            .alias(f"{name}_area_mean")
-        )
-        if name in ("t2m", "tp"):
-            expressions.extend(
-                [
-                    values.min().alias(f"{name}_region_min"),
-                    values.max().alias(f"{name}_region_max"),
-                ]
-            )
-    return mapped.group_by("country_id", "year", "month").agg(expressions)
-
-
-def _aggregate_environment_to_country(
-    regional: pl.DataFrame, region_areas: pl.DataFrame
-) -> pl.DataFrame:
-    """Aggregate NUTS3 monthly means using full region areas and regional extremes.
-
-    Missing values are excluded per variable; a country-month without a valid
-    value remains null. Areas represent whole NUTS3 regions, including portions
-    outside the ERA5 extent.
-    """
-    if region_areas.filter(
-        pl.col("country_id").is_null()
-        | (pl.col("country_id") == "")
-        | pl.col("area_km2").is_null()
-        | ~pl.col("area_km2").is_finite()
-        | (pl.col("area_km2") <= 0)
-    ).height:
-        raise ValueError("Region areas need a country code and positive finite area")
-    missing_regions = regional.join(
-        region_areas.select("nuts_id"), on="nuts_id", how="anti"
-    )
-    if missing_regions.height:
-        _LOGGER.warning(
-            "%s environmental rows have no region-to-country mapping; examples: %s",
-            missing_regions.height,
-            missing_regions.get_column("nuts_id").unique().head(5).to_list(),
-        )
-    areas = region_areas.filter(~pl.col("country_id").is_in(EXCLUDED_COUNTRIES))
-    mapped = regional.join(areas, on="nuts_id", how="inner", validate="m:1")
-    if mapped.is_empty():
-        _LOGGER.warning("No environmental rows match included countries")
-    return _aggregate_country_values(mapped).sort("country_id", "year", "month")
-
-
-def preprocess_environment_country(
-    source: Path, end_year: int, years: int
-) -> pl.DataFrame:
-    """Return country-month environmental summaries from NUTS3 monthly means."""
-    regional = preprocess_environment(source, end_year, years)
-    return _aggregate_environment_to_country(regional, _region_country_areas())
+    return _average_by_nuts3(data)

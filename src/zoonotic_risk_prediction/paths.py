@@ -14,7 +14,6 @@ DEMOGRAPHIC_DENSITY_PATH = DEMOGRAPHICS_RAW_DIR / "estat_demo_r_d3dens.tsv.gz"
 DEMOGRAPHIC_POPULATION_PATH = DEMOGRAPHICS_RAW_DIR / "estat_demo_r_population.tsv.gz"
 DEMOGRAPHIC_GDP_PATH = DEMOGRAPHICS_RAW_DIR / "estat_nama_10r_3gdp.tsv.gz"
 DEMOGRAPHIC_URBAN_RURAL_PATH = DEMOGRAPHICS_RAW_DIR / "NUTS2021.numbers"
-WORLD_BANK_RAW_DIR = DATA_DIR / "raw" / "world_bank"
 
 # Default 2024 boundary reference; the demographic functions load each needed
 # source-year edition from NUTS_VERSIONS_DIR.
@@ -35,4 +34,6 @@ ENVIRONMENT_ERA5_PATH = ENVIRONMENT_RAW_DIR / "era5_monthly_europe.nc"
 
 # Ecdc human case counts yearly
 TARGETS_HUMAN_YEARLY_DIR = DATA_DIR / "raw" / "human_yearly"
-TARGETS_HUMAN_MONTHLY_PATH = DATA_DIR / "raw" / "human_monthly" / "DataExtraction.csv"
+TARGETS_HUMAN_MONTHLY_PATH = (
+    DATA_DIR / "raw" / "human_monthly" / "DataExtraction_08122026.csv"
+)

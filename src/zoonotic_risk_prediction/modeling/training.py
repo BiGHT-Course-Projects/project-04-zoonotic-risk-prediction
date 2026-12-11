@@ -60,7 +60,7 @@ def fit_regressor(
 
 
 def predict_regressor(
-    model: Regressor, features: NDArray[np.float64]
+    model: Regressor, features: NDArray[np.float64], *, outputs: int = 1
 ) -> NDArray[np.float64]:
     """Return validated predictions for a non-empty two-dimensional feature matrix."""
     if features.ndim != 2:
@@ -68,8 +68,12 @@ def predict_regressor(
     if features.shape[0] == 0 or features.shape[1] == 0:
         raise ValueError("Prediction features must contain at least one row and column")
     predictions = np.asarray(model.predict(features), dtype=np.float64)
-    if predictions.ndim != 1:
+    if outputs == 1 and predictions.ndim == 2 and predictions.shape[1] == 1:
+        predictions = predictions[:, 0]
+    if outputs == 1 and predictions.ndim != 1:
         raise ValueError("Model predictions must be one-dimensional")
+    if outputs > 1 and (predictions.ndim != 2 or predictions.shape[1] != outputs):
+        raise ValueError("Model predictions must match the configured outputs")
     if predictions.shape[0] != features.shape[0]:
         raise ValueError("Model predictions must have the same row count as features")
     return predictions

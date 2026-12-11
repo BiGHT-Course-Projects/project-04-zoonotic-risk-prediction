@@ -7,31 +7,19 @@ codes unchanged. Annual values are averaged over Y-5 through Y-1 before being
 expanded to months. Returned frames are not joined to target rows.
 """
 
-import json
-import logging
 from collections.abc import Collection
 from pathlib import Path
 from typing import cast
 
-import country_converter as coco
 import polars as pl
 from numbers_parser import Document
 
-from zoonotic_risk_prediction.constants import EXCLUDED_COUNTRIES
-from zoonotic_risk_prediction.geo.nuts3 import _load_nuts3_ids, _region_country_areas
+from zoonotic_risk_prediction.geo.nuts3 import _load_nuts3_ids
 
 AGE_FEATURES = {
     "Y_LT15": "population_less_15y",
     "Y15-64": "population_15_64y",
     "Y_GE65": "population_over_65y",
-}
-
-_WORLD_BANK_FEATURES = {
-    "population_density.json": ("EN.POP.DNST", "population_density_national", True),
-    "gdp_per_capita.json": ("NY.GDP.PCAP.CD", "gdp_per_capita_national_usd", False),
-    "population_0_14.json": ("SP.POP.0014.TO", "population_less_15y", True),
-    "population_15_64.json": ("SP.POP.1564.TO", "population_15_64y", True),
-    "population_65_plus.json": ("SP.POP.65UP.TO", "population_over_65y", True),
 }
 
 
@@ -246,10 +234,10 @@ def _five_year_average(
     return pl.concat(values_by_year, how="vertical")
 
 
-def _annual_to_monthly(annual: pl.DataFrame, key: str = "nuts_id") -> pl.DataFrame:
-    """Repeat existing geographic-year rows for months one through twelve."""
+def _annual_to_monthly(annual: pl.DataFrame) -> pl.DataFrame:
+    """Repeat existing NUTS3-year rows for months one through twelve."""
     return annual.join(pl.DataFrame({"month": range(1, 13)}), how="cross").sort(
-        key, "year", "month"
+        "nuts_id", "year", "month"
     )
 
 
@@ -357,135 +345,3 @@ def preprocess_urban_rural(source: Path, end_year: int, years: int) -> pl.DataFr
     categories = categories.drop_nulls("urban_rural_classification")
     target_years = pl.DataFrame({"year": range(end_year - years + 1, end_year + 1)})
     return _annual_to_monthly(categories.join(target_years, how="cross"))
-
-
-def _read_world_bank(source: Path, end_year: int, years: int) -> pl.DataFrame:
-    """Read national indicators for target year Y from the Y-1 observation."""
-    countries = coco.CountryConverter().data
-    country_iso3 = set(countries.loc[countries["Continent_7"] == "Europe", "ISO3"])
-    country_iso3.add("TUR")
-    rows = []
-    for filename, (indicator, feature, _) in _WORLD_BANK_FEATURES.items():
-        # The API response contains pagination metadata followed by observations.
-        # Reject truncated downloads or files saved under the wrong indicator name.
-        metadata, observations = json.loads((source / filename).read_text())
-        if metadata["pages"] != 1 or len(observations) != metadata["total"]:
-            raise ValueError(f"Incomplete World Bank data: {filename}")
-        if any(row["indicator"]["id"] != indicator for row in observations):
-            raise ValueError(f"Unexpected World Bank indicator in {filename}")
-        # Keep European countries (plus Turkey), excluding World Bank aggregates.
-        # Convert World Bank country codes to NUTS codes and label each value with
-        # the following year, so target year Y uses the observation from Y-1.
-        rows.extend(
-            {
-                "country_id": {"GR": "EL", "GB": "UK"}.get(
-                    row["country"]["id"], row["country"]["id"]
-                ),
-                "year": int(row["date"]) + 1,
-                "feature": feature,
-                "value": row["value"],
-            }
-            for row in observations
-            if row["countryiso3code"] in country_iso3
-        )
-    data = pl.DataFrame(rows).filter(~pl.col("country_id").is_in(EXCLUDED_COUNTRIES))
-    panel = (
-        data.select("country_id")
-        .unique()
-        .join(
-            pl.DataFrame({"year": range(end_year - years + 1, end_year + 1)}),
-            how="cross",
-        )
-    )
-    values = data.filter(
-        pl.col("year").is_between(end_year - years + 1, end_year)
-    ).pivot(on="feature", index=["country_id", "year"], values="value")
-    # Keep every feature column even when the requested period has no source rows.
-    for _, feature, _ in _WORLD_BANK_FEATURES.values():
-        if feature not in values.columns:
-            values = values.with_columns(pl.lit(None, dtype=pl.Float64).alias(feature))
-
-    return panel.join(
-        values, on=["country_id", "year"], how="left", validate="1:1"
-    ).with_columns(
-        pl.col(feature).log1p()
-        for _, feature, log_transform in _WORLD_BANK_FEATURES.values()
-        if log_transform
-    )
-
-
-def _country_regional_extremes(regional: pl.DataFrame, feature: str) -> pl.DataFrame:
-    """Take regional extremes without changing existing regional preprocessing."""
-    return (
-        regional.with_columns(pl.col("nuts_id").str.slice(0, 2).alias("country_id"))
-        .filter(~pl.col("country_id").is_in(EXCLUDED_COUNTRIES))
-        .group_by("country_id", "year", "month")
-        .agg(
-            pl.col(feature).min().alias(f"{feature}_region_min"),
-            pl.col(feature).max().alias(f"{feature}_region_max"),
-        )
-    )
-
-
-def _country_urban_rural(regional: pl.DataFrame, areas: pl.DataFrame) -> pl.DataFrame:
-    """Average urban (1), intermediate (0.5), rural (0) by region area."""
-    return (
-        regional.join(areas, on="nuts_id", how="inner", validate="m:1")
-        .filter(~pl.col("country_id").is_in(EXCLUDED_COUNTRIES))
-        .with_columns(
-            pl.col("urban_rural_classification")
-            .replace_strict({1.0: 1.0, 2.0: 0.5, 3.0: 0.0})
-            .alias("score")
-        )
-        .group_by("country_id", "year", "month")
-        .agg(
-            (
-                (pl.col("score") * pl.col("area_km2")).sum() / pl.col("area_km2").sum()
-            ).alias("urban_rural_index")
-        )
-    )
-
-
-def preprocess_demographics_country(
-    world_bank_source: Path,
-    density_source: Path,
-    gdp_source: Path,
-    urban_rural_source: Path,
-    end_year: int,
-    years: int,
-) -> pl.DataFrame:
-    """Combine national Y-1 data and existing regional summaries by country-month."""
-    if years < 1:
-        raise ValueError("years must be at least 1")
-    national = _annual_to_monthly(
-        _read_world_bank(world_bank_source, end_year, years), "country_id"
-    )
-    keys = ["country_id", "year", "month"]
-    urban = _country_urban_rural(
-        preprocess_urban_rural(urban_rural_source, end_year, years),
-        _region_country_areas(),
-    )
-    result = national.join(urban, on=keys, how="full", coalesce=True, validate="1:1")
-    # Existing regional functions require NUTS source editions from 2008 onward.
-    regional_start = max(end_year - years + 1, 2013)
-    if regional_start > end_year - years + 1:
-        logging.getLogger(__name__).warning(
-            "Regional density and GDP features before 2013 are unavailable"
-        )
-    for preprocessor, source, feature in (
-        (preprocess_density, density_source, "population_density"),
-        (preprocess_gdp, gdp_source, "gdp_per_capita"),
-    ):
-        if regional_start <= end_year:
-            regional = _country_regional_extremes(
-                preprocessor(source, end_year, end_year - regional_start + 1), feature
-            )
-            result = result.join(
-                regional, on=keys, how="full", coalesce=True, validate="1:1"
-            )
-        else:
-            result = result.with_columns(
-                pl.lit(None, dtype=pl.Float64).alias(f"{feature}_region_{stat}")
-                for stat in ("min", "max")
-            )
-    return result.select(*keys, pl.exclude(keys)).sort(keys)

@@ -5,20 +5,14 @@ import sys
 from collections.abc import Collection, Mapping
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-SOURCE_ROOT = PROJECT_ROOT / "src"
-if str(SOURCE_ROOT) not in sys.path:
-    sys.path.insert(0, str(SOURCE_ROOT))
-
 import hydra
 from omegaconf import DictConfig, OmegaConf
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from zoonotic_risk_prediction.paths import PROJECT_ROOT
 from zoonotic_risk_prediction.preprocessing.animal import preprocess_animal
-from zoonotic_risk_prediction.preprocessing.combine import (
-    Preprocessor,
-    combine_yearly_poc_to_parquet,
-    select_features,
-)
+from zoonotic_risk_prediction.preprocessing.combine import Preprocessor, select_features
 from zoonotic_risk_prediction.preprocessing.demographics import (
     preprocess_density,
     preprocess_gdp,
@@ -26,7 +20,8 @@ from zoonotic_risk_prediction.preprocessing.demographics import (
     preprocess_urban_rural,
 )
 from zoonotic_risk_prediction.preprocessing.environment import preprocess_environment
-from zoonotic_risk_prediction.preprocessing.targets_yearly import preprocess_targets
+from zoonotic_risk_prediction.yearly_poc.combine import combine_yearly_poc_to_parquet
+from zoonotic_risk_prediction.yearly_poc.targets import preprocess_targets
 
 
 def _project_path(value: str) -> Path:
@@ -70,7 +65,7 @@ def _preprocessors() -> Mapping[str, Preprocessor]:
 
 @hydra.main(
     version_base=None,
-    config_path="../configs/preprocessing",
+    config_path=".",
     config_name="yearly_poc",
 )
 def main(cfg: DictConfig) -> None:

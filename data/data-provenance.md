@@ -13,8 +13,8 @@ Complete this file before using data. For each dataset, document:
 - **Coverage:** January 2010–September 2026; 34–72°N, 25°W–40°E; 0.25° grid; 10 variables.
 - **Download date:** 8 october 2026.
 - **Processing:** Monthly grid values are mapped to NUTS-3 regions, averaged and
-  labelled for the following month. Country summaries use full-region area
-  weights and regional minimum/maximum for temperature and precipitation.
+  labelled for the following month. Regional means use equally weighted
+  retained grid points.
 - **Limitations:** model estimates; monthly means hide daily extremes; grid cells miss local conditions. Recent ERA5T values may be revised.
 
 
@@ -49,7 +49,7 @@ Complete this file before using data. For each dataset, document:
 - **Source:** [ECDC historical West Nile virus surveillance data](https://www.ecdc.europa.eu/en/west-nile-fever/surveillance-and-disease-data/historical), annual CSV files.
 - **Coverage:** 2022–2025; reported human cases in European regions.
 - **Download date:** 27 Octobre 2026.
-- **Processing:** harmonised columns, mapped selected GAUL codes to NUTS3 2021, summed human cases by region and year, and zero-filled missing eligible regions (`/src/zoonotic_risk_prediction/preprocessing/targets_yearly.py`). Switzerland (`CH`) and the UK (`UK`) are excluded because, although they have NUTS3 identifiers, they are not monitored by this ECDC source at that level.
+- **Processing:** harmonised columns, mapped selected GAUL codes to NUTS3 2021, summed human cases by region and year, and zero-filled missing eligible regions (`src/zoonotic_risk_prediction/yearly_poc/targets.py`). Switzerland (`CH`) and the UK (`UK`) are excluded because, although they have NUTS3 identifiers, they are not monitored by this ECDC source at that level.
 - **Limitations:** annual targets have no monthly resolution; reporting varies between countries; some region codes remain unmatched. Switzerland and the UK must not be interpreted as zero-case regions because absent ECDC monitoring is not a zero target. For eligible regions, a zero-filled missing row is still a POC assumption rather than direct proof of no infection.
 
 ## Eurostat demographic data

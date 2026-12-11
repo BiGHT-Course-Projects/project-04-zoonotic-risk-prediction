@@ -57,42 +57,6 @@ def test_preprocessing_uses_the_agreed_signature() -> None:
     assert parameters["years"].default is Parameter.empty
 
 
-def test_country_preprocessing_sums_lagged_counts(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Sum counts and average the regional presence indicators per country-month."""
-    regional = pl.DataFrame(
-        {
-            "nuts_id": ["FR001", "FR002", "FR001", "IT001", "CH001", "UK001"],
-            "year": [2024, 2024, 2025, 2024, 2024, 2024],
-            "month": [8, 8, 1, 8, 8, 8],
-            "bird_observed_present_lag1": [1, 1, 0, 0, 1, 1],
-            "bird_observation_record_count_lag1": [2, 3, 0, 0, 7, 9],
-            "mosquito_observed_present_lag1": [0, 1, 1, 1, 0, 0],
-            "mosquito_observation_record_count_lag1": [0, 4, 1, 2, 0, 0],
-        }
-    )
-    calls = []
-
-    def preprocess(source: Path, end_year: int, years: int) -> pl.DataFrame:
-        calls.append((source, end_year, years))
-        return regional
-
-    monkeypatch.setattr(animal, "preprocess_animal", preprocess)
-    result = animal.preprocess_animal_country(Path("gbif"), 2025, 2)
-
-    assert calls == [(Path("gbif"), 2025, 2)]
-    assert result.select("country_id", "year", "month").rows() == [
-        ("FR", 2024, 8),
-        ("FR", 2025, 1),
-        ("IT", 2024, 8),
-    ]
-    assert result["bird_observation_record_count_lag1"].to_list() == [5, 0, 0]
-    assert result["bird_observed_present_lag1"].to_list() == [1, 0, 0]
-    assert result["mosquito_observation_record_count_lag1"].to_list() == [4, 1, 2]
-    assert result["mosquito_observed_present_lag1"].to_list() == [0.5, 1.0, 1.0]
-
-
 def test_default_source_processes_all_three_animal_files(
     tmp_path: Path, fake_regions: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:

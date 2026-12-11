@@ -124,6 +124,8 @@ def convert_row_to_2021_nuts_version(
     return results
 
 
+# Unlike the edition-specific converter, this resolves codes whose source
+# edition is unknown and checks that historical mappings agree.
 @lru_cache(maxsize=4096)
 def resolve_nuts3_2021(code: str) -> str | None:
     """Resolve an identifier to one 2021 region without assuming its edition.

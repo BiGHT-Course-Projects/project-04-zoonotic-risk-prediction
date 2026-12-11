@@ -3,8 +3,8 @@
 Public functions return sparse Polars frames with ``nuts_id``, ``year``,
 ``month`` and feature columns. Dynamic features filter each source year to its
 applicable NUTS edition, convert historical values to 2021, and retain 2024
-codes unchanged. Annual values are averaged over Y-5 through Y-1 before being
-expanded to months. Returned frames are not joined to target rows.
+codes unchanged. Each year uses the latest available observation from an earlier
+year before being expanded to months. Returned frames are not joined to targets.
 """
 
 from collections.abc import Collection
@@ -164,11 +164,7 @@ def _prepare_dynamic_annual(
     """
     if years < 1:
         raise ValueError("years must be at least 1")
-    required_years = sorted(
-        year
-        for year in source_years
-        if max(2008, end_year - years - 4) <= year < end_year
-    )
+    required_years = sorted(year for year in source_years if 2008 <= year < end_year)
     empty = pl.DataFrame(
         schema={"nuts_id": pl.String, "source_year": pl.Int64, value_column: pl.Float64}
     )
@@ -211,10 +207,10 @@ def _prepare_dynamic_annual(
     return pl.concat(converted).select("nuts_id", "source_year", value_column)
 
 
-def _five_year_average(
+def _latest_previous_value(
     annual: pl.DataFrame, value_column: str, end_year: int, years: int
 ) -> pl.DataFrame:
-    """Average available values from Y-5 through Y-1; omit all-missing rows."""
+    """Use each region's latest available value before the feature year."""
     if years < 1:
         raise ValueError("years must be at least 1")
     start_year = end_year - years + 1
@@ -225,11 +221,10 @@ def _five_year_average(
     values_by_year: list[pl.DataFrame] = []
     for target_year in range(start_year, end_year + 1):
         values_by_year.append(
-            annual.filter(
-                pl.col("source_year").is_between(target_year - 5, target_year - 1)
-            )
+            annual.filter(pl.col("source_year") < target_year)
+            .sort("source_year")
             .group_by("nuts_id")
-            .agg(pl.col(value_column).mean())
+            .agg(pl.col(value_column).drop_nulls().last())
             .drop_nulls(value_column)
             .with_columns(pl.lit(target_year).alias("year"))
             .select("nuts_id", "year", value_column)
@@ -252,7 +247,7 @@ def _select_rows(data: pl.DataFrame, **filters: str) -> pl.DataFrame:
 
 
 def preprocess_density(source: Path, end_year: int, years: int) -> pl.DataFrame:
-    """Return log1p of the five-year density mean; conversion uses area weights."""
+    """Return log1p of the latest prior density; conversion uses area weights."""
     data, source_years = _read_eurostat(source)
     annual = _prepare_dynamic_annual(
         _select_rows(data, freq="A", unit="PER_KM2"),
@@ -263,12 +258,12 @@ def preprocess_density(source: Path, end_year: int, years: int) -> pl.DataFrame:
         is_rate=True,
         weight="areaKm",
     )
-    annual = _five_year_average(annual, "population_density", end_year, years)
+    annual = _latest_previous_value(annual, "population_density", end_year, years)
     return _annual_to_monthly(annual.with_columns(pl.col("population_density").log1p()))
 
 
 def preprocess_gdp(source: Path, end_year: int, years: int) -> pl.DataFrame:
-    """Return the five-year GDP per capita mean; conversion uses population weights."""
+    """Return latest prior GDP per capita; conversion uses population weights."""
     data, source_years = _read_eurostat(source)
     annual = _prepare_dynamic_annual(
         _select_rows(data, freq="A", unit="EUR_HAB"),
@@ -280,12 +275,12 @@ def preprocess_gdp(source: Path, end_year: int, years: int) -> pl.DataFrame:
         weight="pop18",
     )
     return _annual_to_monthly(
-        _five_year_average(annual, "gdp_per_capita", end_year, years)
+        _latest_previous_value(annual, "gdp_per_capita", end_year, years)
     )
 
 
 def preprocess_population(source: Path, end_year: int, years: int) -> pl.DataFrame:
-    """Return log1p five-year means of population age-bin counts per month."""
+    """Return log1p latest prior population age-bin counts per month."""
     data, source_years = _read_eurostat(source)
     base_rows = _select_rows(data, freq="A", unit="NR", sex="T")
     frames: list[pl.DataFrame] = []
@@ -300,7 +295,7 @@ def preprocess_population(source: Path, end_year: int, years: int) -> pl.DataFra
             weight="pop18",
             zero_is_missing=True,
         )
-        annual = _five_year_average(annual, feature_name, end_year, years)
+        annual = _latest_previous_value(annual, feature_name, end_year, years)
         frames.append(annual.with_columns(pl.col(feature_name).log1p()))
 
     population = frames[0]

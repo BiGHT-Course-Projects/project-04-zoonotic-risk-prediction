@@ -7,9 +7,8 @@ for model training. The NUTS-3 monthly pipeline is run with:
 uv run python scripts/preprocess_monthly.py
 ```
 
-The regional human target implementation is still pending; the existing
-`human_cases.py` returns country-level data and cannot yet run with the
-regional combiner.
+The monthly script uses `targets.py` for regional human targets. The separate
+`human_cases.py` module retains the older country-level implementation.
 
 See the [script guide](../../../scripts/README.md) for commands and
 [configuration guide](../../../configs/README.md) for source paths and Hydra
@@ -24,6 +23,7 @@ overrides.
 | `environment.py` | Converts ERA5 monthly environmental data into regional monthly features. |
 | `combine.py` | Selects preprocessors, validates their keys, joins features to targets, and writes Parquet datasets. |
 | `human_cases.py` | Prepares monthly country targets and human case history features. |
+| `targets.py` | Prepares monthly NUTS-3 targets and human case history. |
 
 ## Monthly country targets
 
@@ -93,14 +93,24 @@ Run the monthly preprocessing pipeline with:
 uv run python scripts/preprocess_monthly.py end_year=2020 years=1 horizon_months=1
 ```
 
-The target years, `horizon_months`, `target_seed`, feature selection, and source
-paths are configured in `configs/preprocessing/monthly.yaml`. The human-case
-preprocessor provides the target and its horizon-aligned history features.
+The target years, `horizon_months`, `target_seed`, `feature_lags`, feature
+selection, and source paths are configured in `configs/preprocessing/monthly.yaml`.
+`targets.preprocess_targets` reads `final_targets.csv`, maps locations to NUTS
+2021, and creates a complete NUTS-3 target-month panel. Switzerland, the UK and
+Kosovo are excluded. Each `<5` entry is independently replaced with a seeded
+draw of 2 or 3. Missing region-months are assumed zero from January 2010 through
+the latest reporting month; values outside that period remain null. Unresolved,
+ambiguous and one-to-many locations are logged and excluded, so zero-filled
+totals may underestimate cases.
+
+`current_human_count` is the count at the prediction origin (T-h).
+Additional lags are measured from target month T: `feature_lags: [12]` adds
+`human_count_lag_12` for T-12. A lag shorter than the horizon is null to avoid
+using information after the prediction origin. The target is the count in T.
 Environment and animal observations have a one-month baseline lag; demographic
 features use preceding years. Their rows are shifted by `horizon_months - 1`
-before joining on region and target month. The
-combiner loads earlier feature years where needed. `same_month_last_year_cases`
-remains relative to the target month and is not shifted again.
+before joining on region and target month. The combiner loads earlier feature
+years where needed. Human-case lags are already aligned and are not shifted again.
 
 The Parquet output includes the target date (`year`, `month`) and prediction
 origin (`origin_year`, `origin_month`). Treat all four date columns and

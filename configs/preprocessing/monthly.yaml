@@ -3,11 +3,12 @@ end_year: 2025
 years: 4
 horizon_months: 1
 target_seed: 0
+feature_lags: [12] # Human case lags relative to the target month.
 features: null
 exclude: []
 
 sources:
-  targets: data/raw/human_monthly/DataExtraction_08122026.csv
+  targets: data/raw/human_monthly/final_targets.csv
   environment: data/raw/environment/era5_monthly_europe.nc
   animal: data/raw/GBIF_datasets
   density: data/raw/regional_demographic/estat_demo_r_d3dens.tsv.gz

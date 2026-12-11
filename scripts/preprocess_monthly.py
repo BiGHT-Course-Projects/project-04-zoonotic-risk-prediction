@@ -2,6 +2,7 @@
 
 import logging
 import sys
+from functools import partial
 from pathlib import Path
 
 import hydra
@@ -22,7 +23,7 @@ from zoonotic_risk_prediction.preprocessing.demographics import (
     preprocess_urban_rural,
 )
 from zoonotic_risk_prediction.preprocessing.environment import preprocess_environment
-from zoonotic_risk_prediction.preprocessing.human_cases import preprocess_human_cases
+from zoonotic_risk_prediction.preprocessing.targets import preprocess_targets
 
 
 @hydra.main(
@@ -55,7 +56,9 @@ def main(cfg: DictConfig) -> None:
         PROJECT_ROOT / Path(str(cfg.output_dir)),
         cfg.end_year,
         cfg.years,
-        target_preprocessor=preprocess_human_cases,
+        target_preprocessor=partial(
+            preprocess_targets, feature_lags=list(cfg.feature_lags)
+        ),
         preprocessors=preprocessors,
         features=selected,
         horizon_months=cfg.horizon_months,

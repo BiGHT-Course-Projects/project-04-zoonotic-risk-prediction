@@ -137,6 +137,13 @@ validates on 2024, and tests on 2025 and all later years. The
 The data loader rejects missing targets; prepare an input without them before
 training, rather than replacing missing targets with zeros.
 
+### Classification bin definitions
+
+`bins=risk_four_levels` defines the proposed classes 0, 1–4, 5–9 and 10+
+using thresholds 1, 5 and 10. Each threshold is the inclusive lower bound of
+the higher class. The bin definition is optional and does not change regression
+training. It will be used by the classification pipeline when that is added.
+
 ### Available POC Configurations
 
 | Group | Name | Purpose |

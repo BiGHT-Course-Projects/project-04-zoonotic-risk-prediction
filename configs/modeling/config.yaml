@@ -2,6 +2,7 @@ defaults:
   - data: yearly_poc
   - split: temporal
   - optional model: null
+  - optional bins: null
   - training: default
   - optional experiment: null
   - _self_

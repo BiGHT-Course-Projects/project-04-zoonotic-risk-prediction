@@ -40,16 +40,9 @@ uv run python scripts/train.py experiment=xgboost_yearly_poc tracking.enabled=tr
 
 The run is logged to the `zoonotic-risk-prediction` project by default; override
 `tracking.project` if your W&B project has a different name. Run names follow
-`<model>_h<horizon>_<dataset filename>_<UTC timestamp>`, for example
-`xgboost_h1_monthly-data_20261212-143000123456`. Set the horizon explicitly:
-
-```bash
-uv run python scripts/train.py experiment=xgboost_yearly_poc tracking.enabled=true \
-  tracking.horizon_months=1
-```
-
-The dataset name comes from `data.input_path`. The horizon setting labels the
-run; it does **not** change the data. An unspecified horizon is labelled `hunknown`.
+`<model>_<dataset filename>_<UTC timestamp>`, for example
+`xgboost_monthly-data_20261212-143000123456`. The dataset name comes from
+`data.input_path`, so its filename can include the preprocessing horizon.
 The pipeline logs
 the resolved Hydra configuration, a metrics table with one row per partition, and actual
 vs. predicted and residual plots for test and any validation partition. The

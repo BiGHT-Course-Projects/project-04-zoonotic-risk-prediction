@@ -58,7 +58,7 @@ def test_training_pipeline_loads_trains_and_saves_artifacts(
     init = MagicMock()
     init.return_value.__enter__.return_value = run
     monkeypatch.setattr("zoonotic_risk_prediction.modeling.pipeline.wandb.init", init)
-    image = MagicMock(side_effect=["actual_plot", "residual_plot"])
+    image = MagicMock(side_effect=["actual_plot", "residual_plot", "risk_plot"])
     monkeypatch.setattr("zoonotic_risk_prediction.modeling.pipeline.wandb.Image", image)
     monkeypatch.setattr(
         "zoonotic_risk_prediction.modeling.pipeline.instantiate",
@@ -99,20 +99,21 @@ def test_training_pipeline_loads_trains_and_saves_artifacts(
             "metrics",
             "test/actual_vs_predicted",
             "test/residuals_vs_actual",
+            "test/risk_confusion",
         }
         assert logged["test/actual_vs_predicted"] == "actual_plot"
         assert logged["test/residuals_vs_actual"] == "residual_plot"
         table = logged["metrics"]
         rows = [dict(zip(table.columns, row, strict=True)) for row in table.data]
-        assert rows == [
-            {
-                "partition": partition,
-                **values,
-                **({"r2": None} if "r2" not in values else {}),
-            }
-            for partition, values in saved_metrics.items()
-        ]
-        assert image.call_count == 2
+        for row in rows:
+            expected = saved_metrics[row["partition"]]
+            assert all(row[key] == value for key, value in expected.items())
+            assert all(
+                value is None
+                for key, value in row.items()
+                if key != "partition" and key not in expected
+            )
+        assert image.call_count == 3
         init.return_value.__exit__.assert_called_once()
     else:
         init.assert_not_called()
@@ -199,6 +200,7 @@ def test_tracking_prefers_validation_plots_when_available(
         "metrics",
         "validation/actual_vs_predicted",
         "validation/residuals_vs_actual",
+        "validation/risk_confusion",
     }
     assert logged["validation/actual_vs_predicted"] == "image"
     assert logged["validation/residuals_vs_actual"] == "image"

@@ -13,8 +13,8 @@ from xgboost import XGBRegressor
 
 from zoonotic_risk_prediction.modeling.data import load_tabular_dataset, to_model_arrays
 from zoonotic_risk_prediction.modeling.evaluation import (
+    count_metrics,
     prediction_frame,
-    regression_metrics,
 )
 from zoonotic_risk_prediction.modeling.persistence import (
     save_feature_names,
@@ -27,6 +27,7 @@ from zoonotic_risk_prediction.modeling.training import fit_regressor, predict_re
 from zoonotic_risk_prediction.modeling.visualization import (
     actual_vs_predicted,
     residuals_vs_actual,
+    risk_confusion,
     wandb_image,
 )
 from zoonotic_risk_prediction.modeling.weighting import log_count_sample_weights
@@ -136,7 +137,11 @@ def _run_training(cfg: DictConfig, run: Run | None = None) -> Path:
     metrics = {
         (
             partition if columns == ["prediction"] else f"{partition}/{column}"
-        ): regression_metrics(frame[target_column].to_numpy(), frame[column].to_numpy())
+        ): count_metrics(
+            frame[target_column].to_numpy(),
+            frame[column].to_numpy(),
+            power=float(training_config.get("evaluation_weight_power", 1.0)),
+        )
         for partition, frame in frames.items()
         for column in columns
     }
@@ -178,7 +183,7 @@ def _log_evaluation(
         {"partition": partition, **values}
         for partition, values in partition_metrics.items()
     ]
-    metrics = pl.DataFrame(rows)
+    metrics = pl.DataFrame(rows, infer_schema_length=None)
 
     plot_split = "validation" if "validation" in frames else "test"
     frame = frames[plot_split]
@@ -197,5 +202,14 @@ def _log_evaluation(
         )
         logged[f"{prefix}/residuals_vs_actual"] = wandb_image(
             residuals_vs_actual(actual, predicted)
+        )
+        logged[f"{prefix}/risk_confusion"] = wandb_image(
+            risk_confusion(
+                actual,
+                predicted,
+                metrics=partition_metrics[
+                    plot_split if column == "prediction" else f"{plot_split}/{column}"
+                ],
+            )
         )
     run.log(logged)

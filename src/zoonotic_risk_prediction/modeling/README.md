@@ -127,13 +127,18 @@ outputs/train/<date>/<time>/
 ```
 
 `predictions.parquet` has a `partition` column containing `train`, `test`, or
-`validation`. When W&B tracking is enabled, the pipeline logs final scalar
-metrics in the run summary and a table with MAE, RMSE, bias
+`validation`. When W&B tracking is enabled, the pipeline logs a table with MAE, RMSE, bias
 (predicted minus actual), observation and positive-target counts, nonzero-case
 MAE, and R² for each available partition. Nonzero-case MAE is omitted when no
 targets are positive; R² is omitted for fewer than two observations or constant
-targets. Actual-vs-predicted and residual plots are logged for test and any
-validation partition and show individual observations. See the
+targets. It also reports weighted MAE and RMSE using weights
+`(1 + observed cases) ** evaluation_weight_power` (default 1), risk-bin
+accuracy, and regression metrics within each observed bin: [0, 1), [1, 5),
+[5, 10), [10, 20) and 20+. Predictions are binned without rounding; negative
+predictions are assigned to the lowest bin. Empty-bin metrics are omitted.
+Actual-vs-predicted, residual and risk-bin confusion plots use validation when
+available, otherwise test. Quantile outputs are evaluated separately.
+See the
 [configuration guide](../../../configs/README.md) for setup and
 [outputs/README.md](../../../outputs/README.md) for artifact details.
 

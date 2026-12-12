@@ -191,8 +191,10 @@ def test_tracking_logs_each_quantile(
         "metrics",
         "test/prediction_q0.25/actual_vs_predicted",
         "test/prediction_q0.25/residuals_vs_actual",
+        "test/prediction_q0.25/risk_confusion",
         "test/prediction_q0.75/actual_vs_predicted",
         "test/prediction_q0.75/residuals_vs_actual",
+        "test/prediction_q0.75/risk_confusion",
     }
     assert {row[0] for row in logged["metrics"].data} == {
         "train/prediction_q0.25",

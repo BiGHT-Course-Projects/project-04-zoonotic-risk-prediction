@@ -1,4 +1,6 @@
+import json
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import joblib
 import numpy as np
@@ -77,10 +79,21 @@ def test_xgboost_predictions_and_explanations(tmp_path: Path, quantiles) -> None
     )
     output = run_training(cfg)
     predictions = pl.read_parquet(output / "predictions.parquet")
+    metrics = json.loads((output / "metrics.json").read_text())
     explanations = pl.read_parquet(output / "shap_values.parquet")
     importance = pl.read_parquet(output / "shap_importance.parquet")
     native = pl.read_parquet(output / "feature_importance.parquet")
     columns = [f"prediction_q{q:g}" for q in quantiles] if quantiles else ["prediction"]
+    expected_metrics = (
+        {
+            f"{partition}/{column}"
+            for partition in ("train", "test")
+            for column in columns
+        }
+        if quantiles
+        else {"train", "test"}
+    )
+    assert set(metrics) == expected_metrics
     assert set(columns).issubset(predictions.columns)
     assert explanations.height == 12 * len(columns)
     assert importance.height == 2 * len(columns) * 2
@@ -133,3 +146,59 @@ def test_xgboost_predictions_and_explanations(tmp_path: Path, quantiles) -> None
         columns,
     )
     assert inferred.height == 2 * len(columns)
+
+
+def test_tracking_logs_each_quantile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "data.parquet"
+    pl.DataFrame(
+        {"year": [2023, 2023, 2024], "target": [0, 1, 2], "temperature": [1, 2, 3]}
+    ).write_parquet(source)
+    run = MagicMock()
+    init = MagicMock()
+    init.return_value.__enter__.return_value = run
+    monkeypatch.setattr("zoonotic_risk_prediction.modeling.pipeline.wandb.init", init)
+    monkeypatch.setattr(
+        "zoonotic_risk_prediction.modeling.pipeline.wandb_image", lambda fig: "image"
+    )
+    cfg = OmegaConf.create(
+        {
+            "data": {
+                "input_path": str(source),
+                "target_column": "target",
+                "metadata_columns": ["year"],
+            },
+            "split": {
+                "_target_": "zoonotic_risk_prediction.modeling.temporal_split.TemporalSplitter",
+                "test_year": 2024,
+            },
+            "model": {
+                "_target_": "xgboost.XGBRegressor",
+                "objective": "reg:quantileerror",
+                "quantile_alpha": [0.25, 0.75],
+                "n_estimators": 2,
+                "n_jobs": 1,
+            },
+            "training": {"weighting": {"enabled": False}},
+            "tracking": {"enabled": True, "entity": "team", "project": "project"},
+            "output_dir": str(tmp_path / "run"),
+        }
+    )
+    run_training(cfg)
+    logged = run.log.call_args.args[0]
+    assert set(logged) == {
+        "metrics",
+        "test/prediction_q0.25/actual_vs_predicted",
+        "test/prediction_q0.25/residuals_vs_actual",
+        "test/prediction_q0.25/risk_confusion",
+        "test/prediction_q0.75/actual_vs_predicted",
+        "test/prediction_q0.75/residuals_vs_actual",
+        "test/prediction_q0.75/risk_confusion",
+    }
+    assert {row[0] for row in logged["metrics"].data} == {
+        "train/prediction_q0.25",
+        "train/prediction_q0.75",
+        "test/prediction_q0.25",
+        "test/prediction_q0.75",
+    }

@@ -8,6 +8,13 @@ defaults:
 
 output_dir: ${hydra:runtime.output_dir}
 
+tracking:
+  enabled: false
+  entity: ai4gh-zoonotic
+  project: zoonotic-risk-prediction
+  # Forecast horizon for the run name; this does not change training data.
+  horizon_months: null
+
 hydra:
   run:
     dir: outputs/train/${now:%Y-%m-%d}/${now:%H-%M-%S}

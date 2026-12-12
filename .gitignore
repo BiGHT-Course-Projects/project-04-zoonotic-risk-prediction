@@ -241,3 +241,5 @@ outputs/*
 
 # macOS
 .DS_Store
+
+wandb/

@@ -19,7 +19,8 @@ modeling/
 ├── temporal_split.py # Temporal holdout splitter for the yearly POC
 ├── weighting.py     # Logarithmic case-count sample weights
 ├── training.py      # Generic fit and predict helpers
-├── evaluation.py    # Build row-level prediction frames; metrics are deferred
+├── evaluation.py    # Regression metrics and row-level prediction frames
+├── visualization.py # Actual vs predicted and residual plots
 ├── persistence.py   # Save models, feature names, and predictions
 ├── pipeline.py      # run_training(cfg) orchestration
 └── README.md        # This guide
@@ -116,6 +117,7 @@ pipeline writes:
 outputs/train/<date>/<time>/
 ├── .hydra/               # Composed Hydra configuration
 ├── model.joblib          # Serialized fitted model
+├── metrics.json          # Final metrics grouped by partition
 ├── feature_names.json    # Required feature names in input order
 ├── predictions.parquet   # Metadata, target, prediction, partition
 ├── shap_values.parquet   # XGBoost only: individual feature contributions
@@ -125,10 +127,20 @@ outputs/train/<date>/<time>/
 ```
 
 `predictions.parquet` has a `partition` column containing `train`, `test`, or
-`validation`. Metrics are intentionally not implemented yet; use the saved
-predictions in the evaluation notebooks to develop and validate metric
-definitions. See [outputs/README.md](../../../outputs/README.md) for artifact
-details and the shared evaluation outputs.
+`validation`. When W&B tracking is enabled, the pipeline logs a table with MAE, RMSE, bias
+(predicted minus actual), observation and positive-target counts, nonzero-case
+MAE, and R² for each available partition. Nonzero-case MAE is omitted when no
+targets are positive; R² is omitted for fewer than two observations or constant
+targets. It also reports weighted MAE and RMSE using weights
+`(1 + observed cases) ** evaluation_weight_power` (default 1), risk-bin
+accuracy, and regression metrics within each observed bin: [0, 1), [1, 5),
+[5, 10), [10, 20) and 20+. Predictions are binned without rounding; negative
+predictions are assigned to the lowest bin. Empty-bin metrics are omitted.
+Actual-vs-predicted, residual and risk-bin confusion plots use validation when
+available, otherwise test. Quantile outputs are evaluated separately.
+See the
+[configuration guide](../../../configs/README.md) for setup and
+[outputs/README.md](../../../outputs/README.md) for artifact details.
 
 ## XGBoost quantiles and explanations
 

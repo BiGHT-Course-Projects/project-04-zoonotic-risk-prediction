@@ -1,3 +1,6 @@
 weighting:
   enabled: false
   alpha: 1.0
+
+# Evaluation weights are (1 + observed cases) ** power.
+evaluation_weight_power: 1.0

@@ -45,6 +45,7 @@ Each training-run directory contains:
 | `.hydra/` | Resolved Hydra configuration and Hydra metadata for the run. |
 | `feature_names.json` | Ordered feature names supplied to the trained model. |
 | `model.joblib` | Serialized fitted model. |
+| `metrics.json` | Final metrics grouped by train, test, and any validation partition. |
 | `predictions.parquet` | Row-level train and test predictions, targets, metadata, and partition labels. |
 | `shap_values.parquet` | XGBoost: per-row, per-output SHAP contributions and base values. |
 | `shap_importance.parquet` | XGBoost: mean absolute and signed contributions by feature, partition, and output. |

@@ -54,7 +54,10 @@ class NegativeBinomialRegressor:
             missing="raise",
         )
 
+        start_params = np.r_[np.log(y.mean()), np.zeros(X_scaled.shape[1]), 1.0]
+
         result = model.fit(
+            start_params=start_params,
             method=self.optimizer,
             maxiter=self.max_iter,
             disp=False,

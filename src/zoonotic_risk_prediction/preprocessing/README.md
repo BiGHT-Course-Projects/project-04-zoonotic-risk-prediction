@@ -68,17 +68,18 @@ individual months can remain missing and assignments can depend on the period.
 
 The regional preprocessors return population density, GDP per capita, population
 in three age groups, and urban-rural classification by NUTS-3 region and month.
-Dynamic features use available annual values from Y-5 through Y-1, repeated
-across the target year's months. Source years before 2008 are ignored because
-the historical NUTS edition schedule starts in 2008. Early years therefore use
-shorter windows, and a region with no available values has no feature row.
-Density and age-group populations use
+Dynamic features use the most recent available observation strictly before the
+feature year for the same region and feature, repeated across its months.
+Source years before 2008 are ignored because the historical NUTS edition schedule
+starts in 2008. A region with no earlier value has no feature row. There is no
+maximum age for a carried-forward value. Density and age-group populations use
 `log1p`; GDP per capita is in euros per inhabitant. Urban-rural classification
 uses the static NUTS 2021 categories.
 
 Historical source values are converted to NUTS 2021 where supported; NUTS 2024
-codes are retained unchanged. Coverage and publication timing can affect
-availability.
+codes are retained unchanged and are not mapped to different 2021 codes.
+Coverage and publication timing can affect availability. The yearly POC uses
+these shared preprocessors, so rebuilding it uses the latest-value rule too.
 
 ## Regional animal features
 

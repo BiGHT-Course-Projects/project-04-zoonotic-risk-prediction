@@ -33,4 +33,4 @@ Complete this file before using data. For each dataset, document:
 - **License:** reuse authorised under [Eurostat's statistical data reuse policy](https://ec.europa.eu/eurostat/help/copyright-notice), subject to any dataset-specific exceptions.
 - **Redistribution:** commercial and non-commercial reuse permitted with source acknowledgement; identify project modifications.
 - **Anonymization:** not applicable; published regional statistics contain no individual records.
-- **Attribution:** Eurostat, population density, population by age, GDP per inhabitant and NUTS 2021 urban-rural classification. Modified through filtering, five-year averaging, transformations and monthly expansion; see `data-provenance.md`.
+- **Attribution:** Eurostat, population density, population by age, GDP per inhabitant and NUTS 2021 urban-rural classification. Modified through filtering, selection of latest previous values, transformations and monthly expansion; see `data-provenance.md`.

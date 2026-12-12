@@ -1,12 +1,17 @@
 defaults:
   - data: yearly_poc
-  - optional split: null
+  - split: temporal
   - optional model: null
   - training: default
   - optional experiment: null
   - _self_
 
 output_dir: ${hydra:runtime.output_dir}
+
+tracking:
+  enabled: false
+  entity: ai4gh-zoonotic
+  project: zoonotic-risk-prediction
 
 hydra:
   run:

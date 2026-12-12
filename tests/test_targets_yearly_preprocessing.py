@@ -3,7 +3,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
-from zoonotic_risk_prediction.preprocessing import targets_yearly
+from zoonotic_risk_prediction.yearly_poc import targets as targets_yearly
 
 
 def _write_csv(path: Path, regions: list[str], counts: list[str | None]) -> None:

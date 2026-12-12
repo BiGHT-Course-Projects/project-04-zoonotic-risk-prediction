@@ -146,8 +146,10 @@ def test_preprocessing_cleans_maps_fills_missing_regions_and_averages(
     source = tmp_path / "environment.nc"
     _write_netcdf(
         source,
-        ["2020-01-01", "2020-02-01"],
-        np.array([[[999.0, 280.0, 284.0]], [[999.0, np.nan, 294.0]]]),
+        ["2019-12-01", "2020-01-01", "2020-02-01"],
+        np.array(
+            [[[999.0, 270.0, 274.0]], [[999.0, 280.0, 284.0]], [[999.0, np.nan, 294.0]]]
+        ),
     )
     # REGION_B has no grid centres. Its closest retained point is (6.75, 46.5).
     regions = gpd.GeoDataFrame(
@@ -174,12 +176,21 @@ def test_preprocessing_cleans_maps_fills_missing_regions_and_averages(
     assert result.select("nuts_id", "year", "month").rows() == [
         ("REGION_A", 2020, 1),
         ("REGION_A", 2020, 2),
+        ("REGION_A", 2020, 3),
         ("REGION_B", 2020, 1),
         ("REGION_B", 2020, 2),
+        ("REGION_B", 2020, 3),
     ]
     for index, name in enumerate(environment.VARIABLES):
         assert result.get_column(name).to_list() == pytest.approx(
-            [282 + index, 294 + index, 284 + index, 294 + index]
+            [
+                272 + index,
+                282 + index,
+                294 + index,
+                274 + index,
+                284 + index,
+                294 + index,
+            ]
         )
 
     mapped = environment._map_to_nuts3(
@@ -192,3 +203,47 @@ def test_preprocessing_cleans_maps_fills_missing_regions_and_averages(
     assert "OUTSIDE" not in filled.get_column("nuts_id").to_list()
     # Filling already-covered regions must leave every row unchanged.
     assert environment._fill_missing_nuts3(filled).to_dicts() == filled.to_dicts()
+
+
+def test_regional_preprocessor_leaves_missing_previous_december_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "weather.nc"
+    _write_netcdf(source, ["2020-01-01"], np.array([[[0.0, 280.0, 280.0]]]))
+    regions = gpd.GeoDataFrame(
+        {"NUTS_ID": ["FR001"]}, geometry=[box(6.4, 46.4, 6.9, 46.6)], crs=4326
+    )
+    monkeypatch.setattr(environment, "_load_nuts3_regions", lambda: regions)
+    monkeypatch.setattr(
+        environment,
+        "get_nuts3_id_from_coordinates",
+        lambda lon, lat: "FR001" if lon > 6 else None,
+    )
+    result = environment.preprocess_environment(source, 2020, 1)
+    assert result.select("year", "month", "t2m").rows() == [(2020, 2, 280.0)]
+
+
+def test_unused_future_observation_does_not_change_regional_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "weather.nc"
+    _write_netcdf(
+        source,
+        ["2020-01-01", "2020-12-01"],
+        np.array([[[0.0, 10.0, np.nan]], [[0.0, 10.0, 99.0]]]),
+    )
+    regions = gpd.GeoDataFrame(
+        {"NUTS_ID": ["A", "B"]},
+        geometry=[box(6.4, 46.4, 6.6, 46.6), box(6.7, 46.4, 6.8, 46.6)],
+        crs=4326,
+    )
+    monkeypatch.setattr(environment, "_load_nuts3_regions", lambda: regions)
+    monkeypatch.setattr(
+        environment,
+        "get_nuts3_id_from_coordinates",
+        lambda lon, lat: "A" if lon == 6.5 else "B" if lon == 6.75 else None,
+    )
+    result = environment.preprocess_environment(source, 2020, 1)
+    assert result.filter(pl.col("nuts_id") == "B").select("month", "t2m").rows() == [
+        (2, 10.0)
+    ]

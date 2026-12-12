@@ -34,3 +34,6 @@ ENVIRONMENT_ERA5_PATH = ENVIRONMENT_RAW_DIR / "era5_monthly_europe.nc"
 
 # Ecdc human case counts yearly
 TARGETS_HUMAN_YEARLY_DIR = DATA_DIR / "raw" / "human_yearly"
+TARGETS_HUMAN_MONTHLY_PATH = (
+    DATA_DIR / "raw" / "human_monthly" / "DataExtraction_08122026.csv"
+)

@@ -74,13 +74,16 @@ The downloaded Parquet can be used directly.
 If you want to rebuild remove the file and run this:
 
 ```bash
-uv run python scripts/preprocess_yearly_poc.py
+uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py
 ```
 
 Switzerland (`CH`) and the UK (`UK`) have NUTS3 identifiers but are excluded
 from this ECDC target source because they are not monitored at that geographic
 level. They must not be zero-filled: a missing target for them represents absent
 surveillance coverage, not evidence of zero cases.
+
+Monthly human case data are configured at
+`data/raw/human_monthly/final_targets.csv`.
 
 ## Provenance and License
 

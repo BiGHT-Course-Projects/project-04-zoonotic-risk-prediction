@@ -6,16 +6,33 @@ configuration and call that code.
 
 Run every command from the repository root with `uv`.
 
-## `preprocess_yearly_poc.py`
+## `preprocess_monthly.py`
+
+Build NUTS-3 monthly targets and features for a prediction horizon:
+
+```bash
+uv run python scripts/preprocess_monthly.py end_year=2020 years=1 horizon_months=2
+```
+
+Configure source paths, feature selection and the target-imputation seed in
+`configs/preprocessing/monthly.yaml`. See the
+[preprocessing guide](../src/zoonotic_risk_prediction/preprocessing/README.md)
+for feature alignment and output details.
+
+Feature selection uses `environment`, `animal`, `density`, `gdp`, `population`,
+and `urban_rural`. The regional human target preprocessor must be integrated
+before running the full monthly pipeline.
+
+## Yearly POC preprocessing
 
 Builds the retrospective yearly proof-of-concept feature dataset from annual
 ECDC targets and monthly demographic, animal, and environmental features.
 
 ```bash
-uv run python scripts/preprocess_yearly_poc.py
+uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py
 ```
 
-The default configuration is `configs/preprocessing/yearly_poc.yaml`. It writes:
+The default configuration is `src/zoonotic_risk_prediction/yearly_poc/yearly_poc.yaml`. It writes:
 
 ```text
 data/preprocessed/features_yearly_poc_2022-2025_all.parquet
@@ -25,10 +42,11 @@ The output must not already exist. To inspect available Hydra settings without
 running preprocessing:
 
 ```bash
-uv run python scripts/preprocess_yearly_poc.py --help
+uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py --help
 ```
 
-The yearly POC averages same-year monthly features, so it is not a
+The yearly POC averages features labelled with the target year; environment and
+animal observations use the previous month. It is not a
 leakage-safe prospective forecasting dataset.
 
 ## `train.py`
@@ -39,8 +57,9 @@ Runs one configured tabular training experiment:
 uv run python scripts/train.py split=<split-name> model=<model-name>
 ```
 
-The data configuration defaults to the yearly POC dataset. A concrete splitter
-and model configuration are required unless a named experiment selects them.
+The data configuration defaults to the yearly POC dataset, and the split
+defaults to `temporal`. A model configuration is required unless a named
+experiment selects one.
 
 To inspect the currently composed configuration:
 
@@ -53,7 +72,7 @@ uv run python scripts/train.py --help
 Run unweighted XGBoost with the temporal split:
 
 ```bash
-uv run python scripts/train.py split=temporal model=xgboost
+uv run python scripts/train.py split=temporal_POC model=xgboost
 ```
 
 Run weighted XGBoost with the named experiment:

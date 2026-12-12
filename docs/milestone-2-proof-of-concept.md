@@ -31,7 +31,7 @@ uv sync
 1. Download the data/ folder from the shared Drive and merge it into the repository's data/ folder. Extract the dataset archives as described in data/README.md (../data/README.md). The whole folder has already the right structure, but don't forget to unzip the zipped files.
 2. If data/preprocessed/features_yearly_poc_2022-2025_all.parquet already exists, remove or move it before running preprocessing. The script does not overwrite existing outputs.
 3. Run preprocessing. This step takes a few minutes:
-uv run python scripts/preprocess_yearly_poc.py
+uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py
 4. Train a model, for example the negative-binomial model:
 uv run python scripts/train.py experiment=negative_binomial_yearly_poc
 5. Start the interface:

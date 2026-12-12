@@ -37,20 +37,78 @@ def test_unsupported_source_year_fails(year: int) -> None:
 
 
 def test_unsupported_source_year_only_fails_for_usable_values() -> None:
-    data = pl.DataFrame({"geo": ["FRI12"], "2007": [":"]})
+    data = pl.DataFrame({"geo": ["FRI12"], "2027": [":"]})
     assert demographics._prepare_dynamic_annual(
-        data, [2007], "feature", 2012, 1, is_rate=True, weight="areaKm"
+        data, [2027], "feature", 2028, 1, is_rate=True, weight="areaKm"
     ).is_empty()
-    with pytest.raises(ValueError, match="observation year 2007"):
+    with pytest.raises(ValueError, match="observation year 2027"):
         demographics._prepare_dynamic_annual(
-            data.with_columns(pl.lit("10").alias("2007")),
-            [2007],
+            data.with_columns(pl.lit("10").alias("2027")),
+            [2027],
             "feature",
-            2012,
+            2028,
             1,
             is_rate=True,
             weight="areaKm",
         )
+
+
+def test_density_ignores_pre_2008_and_uses_latest_available_year(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "density.tsv"
+    source.write_text(
+        "freq,unit,geo\\TIME_PERIOD\t2007\t2008\t2009\t2010\t2011\n"
+        "A,PER_KM2,FRI12\t999\t10\t:\t20\t30\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(demographics, "_load_nuts3_ids", lambda edition: ("FRI12",))
+    monkeypatch.setattr(
+        demographics,
+        "_convert_annual",
+        lambda annual, source_version, value_column, **kwargs: annual.select(
+            "nuts_id", value_column
+        ),
+    )
+
+    result = demographics.preprocess_density(source, end_year=2012, years=1)
+
+    assert result.height == 12
+    assert result["population_density"].to_list() == pytest.approx(
+        [math.log1p(30)] * 12
+    )
+
+
+def test_pre_2008_only_source_produces_empty_features(tmp_path: Path) -> None:
+    source = tmp_path / "density.tsv"
+    source.write_text(
+        "freq,unit,geo\\TIME_PERIOD\t2007\nA,PER_KM2,FRI12\t10\n",
+        encoding="utf-8",
+    )
+    assert demographics.preprocess_density(source, end_year=2008, years=1).is_empty()
+
+
+def test_density_searches_beyond_the_previous_five_years(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "density.tsv"
+    source.write_text(
+        "freq,unit,geo\\TIME_PERIOD\t2008\t2019\nA,PER_KM2,FRI12\t10\t:\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(demographics, "_load_nuts3_ids", lambda edition: ("FRI12",))
+    monkeypatch.setattr(
+        demographics,
+        "_convert_annual",
+        lambda annual, source_version, value_column, **kwargs: annual.select(
+            "nuts_id", value_column
+        ),
+    )
+
+    result = demographics.preprocess_density(source, end_year=2020, years=1)
+    assert result["population_density"].to_list() == pytest.approx(
+        [math.log1p(10)] * 12
+    )
 
 
 def test_load_nuts3_ids_reads_only_the_requested_edition(tmp_path: Path) -> None:
@@ -112,11 +170,11 @@ def _mock_matrix(monkeypatch: pytest.MonkeyPatch, mapped_ids: list[str]) -> None
 @pytest.mark.parametrize(
     ("feature", "unit", "column", "weight", "expected"),
     [
-        ("density", "PER_KM2", "population_density", "areaKm", math.log1p(5)),
-        ("gdp", "EUR_HAB", "gdp_per_capita", "pop18", 5.0),
+        ("density", "PER_KM2", "population_density", "areaKm", math.log1p(9)),
+        ("gdp", "EUR_HAB", "gdp_per_capita", "pop18", 9.0),
     ],
 )
-def test_dynamic_feature_filters_by_year_before_conversion_and_averaging(
+def test_dynamic_feature_filters_by_year_before_conversion_and_selection(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     feature: str,
@@ -289,19 +347,56 @@ def test_2024_source_values_are_used_without_conversion(
     )
 
 
-def test_average_uses_past_values_without_current_year() -> None:
+def test_density_carries_values_forward_by_region_without_mapping_2024_codes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "density.tsv"
+    source.write_text(
+        "freq,unit,geo\\TIME_PERIOD\t2021\t2023\t2024\n"
+        "A,PER_KM2,OLD01\t10\t20\t:\n"
+        "A,PER_KM2,NEW01\t:\t:\t30\n"
+        "A,PER_KM2,NONE1\t:\t:\t:\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        demographics,
+        "_load_nuts3_ids",
+        lambda edition: ("NEW01", "NONE1") if edition == 2024 else ("OLD01", "NONE1"),
+    )
+
+    result = demographics.preprocess_density(source, end_year=2026, years=3)
+    annual = result.filter(pl.col("month") == 1).sort("year", "nuts_id")
+    assert annual.select("nuts_id", "year").rows() == [
+        ("OLD01", 2024),
+        ("NEW01", 2025),
+        ("OLD01", 2025),
+        ("NEW01", 2026),
+        ("OLD01", 2026),
+    ]
+    assert annual["population_density"].to_list() == pytest.approx(
+        [math.log1p(v) for v in (20, 30, 20, 30, 20)]
+    )
+    assert result.columns == ["nuts_id", "year", "population_density", "month"]
+
+
+def test_latest_value_uses_only_prior_years_and_fills_long_gaps() -> None:
     annual = pl.DataFrame(
         {
-            "nuts_id": ["FRI12", "FRI12", "FRI12"],
-            "source_year": [2016, 2018, 2020],
-            "feature": [10.0, 20.0, 999.0],
+            "nuts_id": ["FRI12", "FRI12", "FRI12", "OTHER"],
+            "source_year": [2010, 2018, 2020, 2020],
+            "feature": [10.0, 20.0, 999.0, 100.0],
         }
     )
-    result = demographics._five_year_average(annual, "feature", 2020, 1)
-    assert result.to_dicts() == [{"nuts_id": "FRI12", "year": 2020, "feature": 15.0}]
+    result = demographics._latest_previous_value(annual, "feature", 2020, 4)
+    assert result.sort("year", "nuts_id").to_dicts() == [
+        {"nuts_id": "FRI12", "year": 2017, "feature": 10.0},
+        {"nuts_id": "FRI12", "year": 2018, "feature": 10.0},
+        {"nuts_id": "FRI12", "year": 2019, "feature": 20.0},
+        {"nuts_id": "FRI12", "year": 2020, "feature": 20.0},
+    ]
 
 
-def test_population_zeros_are_excluded_before_average(
+def test_population_zeros_are_excluded_before_selection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     references = {
@@ -324,13 +419,13 @@ def test_population_zeros_are_excluded_before_average(
     )
     result = demographics.preprocess_population(source, 2024, 1)
     assert result.get_column("population_less_15y").to_list() == pytest.approx(
-        [math.log1p(80 / 3)] * 12
+        [math.log1p(40)] * 12
     )
     assert result.get_column("population_15_64y").to_list() == pytest.approx(
-        [math.log1p(120)] * 12
+        [math.log1p(140)] * 12
     )
     assert result.get_column("population_over_65y").to_list() == pytest.approx(
-        [math.log1p(70)] * 12
+        [math.log1p(90)] * 12
     )
 
 

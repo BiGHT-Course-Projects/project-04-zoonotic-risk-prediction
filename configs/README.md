@@ -9,14 +9,17 @@ making runs reproducible while allowing command-line overrides.
 Run these commands from the repository root:
 
 ```bash
+# Build the NUTS-3 monthly feature dataset.
+uv run python scripts/preprocess_monthly.py horizon_months=1
+
 # Build the yearly POC feature dataset.
-uv run python scripts/preprocess_yearly_poc.py
+uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py
 
 # Train the weighted XGBoost yearly POC.
 uv run python scripts/train.py experiment=xgboost_yearly_poc
 
 # Train the unweighted XGBoost yearly POC.
-uv run python scripts/train.py split=temporal model=xgboost
+uv run python scripts/train.py split=temporal_POC model=xgboost
 
 # Train the negative-binomial yearly POC.
 uv run python scripts/train.py experiment=negative_binomial_yearly_poc
@@ -24,6 +27,34 @@ uv run python scripts/train.py experiment=negative_binomial_yearly_poc
 
 Training artifacts, including the resolved configuration, model, and
 predictions, are written to `outputs/train/<date>/<time>/`.
+
+## Weights & Biases tracking
+
+W&B is installed with `uv sync`, but tracking is disabled by default. To upload
+a run, first join the `ai4gh-zoonotic` W&B team and authenticate once with
+`uv run wandb login`. Then run, for example:
+
+```bash
+uv run python scripts/train.py experiment=xgboost_yearly_poc tracking.enabled=true
+```
+
+The run is logged to the `zoonotic-risk-prediction` project by default; override
+`tracking.project` if your W&B project has a different name. Run names follow
+`<model>_<dataset filename>_<UTC timestamp>`, for example
+`xgboost_monthly-data_20261212-143000123456`. The dataset name comes from
+`data.input_path`, so its filename can include the preprocessing horizon.
+The pipeline logs
+the resolved Hydra configuration, a metrics table with one row per partition, and actual
+vs. predicted and residual plots for test and any validation partition. The
+plots display individual observations, so check that sharing them with your W&B
+team is permitted. When metadata includes `country_id`, `year`, and `month`,
+per-country monthly prediction plots are also logged for test and validation.
+These require one row per country and month in each partition. The current yearly
+configuration does not contain monthly metadata, so it will not generate them.
+Model and prediction files remain local and are not uploaded
+as W&B artifacts. Configuration values are sent to W&B, so do not include
+secrets in them. Use the validation partition for model selection and reserve
+test results for final evaluation.
 
 ## Layout
 
@@ -37,16 +68,19 @@ configs/
 │   │   ├── negative_binomial.yaml
 │   │   └── xgboost.yaml
 │   ├── split/
-│   │   └── temporal.yaml
+│   │   ├── temporal.yaml
+│   │   └── temporal_POC.yaml
 │   ├── training/
 │   │   └── default.yaml
 │   └── experiment/
 │       ├── negative_binomial_yearly_poc.yaml
 │       └── xgboost_yearly_poc.yaml
 └── preprocessing/
-    ├── config.yaml
-    └── yearly_poc.yaml
+    └── monthly.yaml
 ```
+
+The yearly POC preprocessing configuration is stored with its entry point in
+`src/zoonotic_risk_prediction/yearly_poc/`.
 
 - `modeling/config.yaml` is the modeling composition root. Its `defaults` list selects one
   configuration from each group.
@@ -75,15 +109,15 @@ Use the `defaults` list in `modeling/config.yaml` to choose the standard variant
 ```yaml
 defaults:
   - data: yearly_poc
-  - optional split: null
+  - split: temporal
   - optional model: null
   - training: default
   - optional experiment: null
   - _self_
 ```
 
-The optional `split`, `model`, and `experiment` groups have no default
-selection. A training run must select a split and model explicitly. Selecting an
+The `temporal` split is selected by default. The optional `model` and
+`experiment` groups have no default selection, so a training run must select a model. Selecting an
 experiment allows it to compose coordinated overrides without making every run
 depend on an experiment file.
 
@@ -97,30 +131,34 @@ environment files or at runtime instead.
 
 ## Modeling
 
+The default `split=temporal` configuration trains on years before 2024,
+validates on 2024, and tests on 2025 and all later years. The
+`split=temporal_POC` configuration provides the yearly POC's two-way split.
+The data loader rejects missing targets; prepare an input without them before
+training, rather than replacing missing targets with zeros.
+
 ### Available POC Configurations
 
 | Group | Name | Purpose |
 | --- | --- | --- |
 | `data` | `yearly_poc` | Loads `data/preprocessed/features_yearly_poc_2022-2025_all.parquet` with `target` as the response and `nuts_id`, `year` as metadata. |
-| `split` | `temporal` | Trains before `test_year` and tests on `test_year` and later; the POC boundary is 2025. |
+| `split` | `temporal_POC` | Trains before `test_year` and tests on `test_year` and later; its current boundary is 2024. |
 | `model` | `xgboost` | Untuned `XGBRegressor` baseline using raw-count squared-error regression. |
 | `model` | `negative_binomial` | Project negative-binomial count regressor. |
 | `experiment` | `xgboost_yearly_poc` | Temporal XGBoost POC with logarithmic count-based sample weighting. |
 | `experiment` | `negative_binomial_yearly_poc` | Temporal negative-binomial POC without weighting; drops incomplete feature rows. |
 
-`configs/modeling/config.yaml` composes one dataset configuration and one
-training configuration by default. Split and model configurations are optional
-at composition time, but a training run requires both:
+`configs/modeling/config.yaml` composes a dataset, split, and training
+configuration by default. A training run also requires a model:
 
 ```bash
 uv run python scripts/train.py split=<split-name> model=<model-name>
 ```
 
-For example, after adding `configs/modeling/split/temporal.yaml` and
-`configs/modeling/model/xgboost.yaml`:
+For example, select the XGBoost model and use the default split:
 
 ```bash
-uv run python scripts/train.py split=temporal model=xgboost
+uv run python scripts/train.py model=xgboost
 ```
 
 Hydra writes the resolved configuration and generated training artifacts to a
@@ -185,21 +223,21 @@ Hydra instantiates the configured `_target_` and passes its constructor settings
 from the same YAML file. The splitter receives the complete dataset and may use
 metadata such as `year` or `nuts_id` to assign rows.
 
-The included `temporal` splitter requires `year` metadata. It trains on rows
-before `test_year` and tests on rows from `test_year` onward. For example,
-`test_year: 2024` trains on 2022--2023 and tests on 2024--2025. Select it with:
+The default `temporal` splitter requires `year` metadata. It trains before
+`validation_year`, validates from `validation_year` until `test_year`, and
+tests from `test_year` onward. Select it with:
 
 ```bash
 uv run python scripts/train.py split=temporal model=<model-name>
 ```
 
-This is the POC split: it has no validation partition because the POC does not
-perform hyperparameter tuning. Add validation support before tuning models.
+Use `split=temporal_POC` for the two-way yearly POC split, which trains before
+`test_year` and tests from that year onward.
 
 Override its boundary for one run without editing the configuration:
 
 ```bash
-uv run python scripts/train.py split=temporal split.test_year=2024 model=<model-name>
+uv run python scripts/train.py split=temporal split.validation_year=2023 split.test_year=2024 model=<model-name>
 ```
 
 ### Add A Model
@@ -279,7 +317,7 @@ An experiment records a named combination of configuration choices. Add
 # @package _global_
 defaults:
   - override /data: yearly_poc
-  - override /split: temporal
+  - override /split: temporal_POC
   - override /model: xgboost
   - _self_
 
@@ -307,10 +345,10 @@ The open-source-target POC uses annual ECDC targets for 2022–2025 and averages
 available monthly feature values within each target year:
 
 ```bash
-uv run python scripts/preprocess_yearly_poc.py
+uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py
 ```
 
-`configs/preprocessing/yearly_poc.yaml` controls the POC time range, selected
+`src/zoonotic_risk_prediction/yearly_poc/yearly_poc.yaml` controls the POC time range, selected
 feature preprocessors, input locations, and output location:
 
 | Setting | Default | Meaning |
@@ -325,13 +363,13 @@ feature preprocessors, input locations, and output location:
 For example, rebuild only demographic and environmental features for 2022--2025:
 
 ```bash
-uv run python scripts/preprocess_yearly_poc.py features='[density,gdp,population,urban_rural,environment]'
+uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py features='[density,gdp,population,urban_rural,environment]'
 ```
 
 Override the time range for one run without editing the YAML file:
 
 ```bash
-uv run python scripts/preprocess_yearly_poc.py end_year=2024 years=3
+uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py end_year=2024 years=3
 ```
 
 Source and output paths are relative to the repository root unless absolute.

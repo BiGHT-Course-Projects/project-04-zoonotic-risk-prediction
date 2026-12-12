@@ -1,7 +1,8 @@
-"""Load monthly ERA5 NetCDF data and average grid points by NUTS3.
+"""Load monthly ERA5 data and average grid points by NUTS3 with a one-month lag.
 
 Returns nuts_id | year | month | <ERA5 variables>, preserving source units.
-Rows missing any selected measurement are removed before aggregation.
+Each target month uses the previous month's observations. Rows missing any
+selected measurement are removed before aggregation.
 """
 
 from pathlib import Path
@@ -16,6 +17,7 @@ from zoonotic_risk_prediction.geo.nuts3 import (
     _load_nuts3_regions,
     get_nuts3_id_from_coordinates,
 )
+from zoonotic_risk_prediction.preprocessing.temporal import shift_months
 
 VARIABLES = ["t2m", "d2m", "tp", "swvl1", "swvl2", "si10", "e", "ro", "tcc", "sp"]
 
@@ -81,6 +83,8 @@ def _average_by_nuts3(data: pl.DataFrame) -> pl.DataFrame:
 
 def _fill_missing_nuts3(data: pl.DataFrame) -> pl.DataFrame:
     """Assign each missing region the nearest mapped weather point."""
+    if data.is_empty():
+        return data
     regions = _load_nuts3_regions()
     missing = regions[
         ~regions["NUTS_ID"].isin(data["nuts_id"].unique().to_list())
@@ -115,15 +119,15 @@ def _fill_missing_nuts3(data: pl.DataFrame) -> pl.DataFrame:
 
 
 def preprocess_environment(source: Path, end_year: int, years: int) -> pl.DataFrame:
-    """Return monthly NUTS3 means, giving each retained grid point equal weight for the requested years, including end_year."""
+    """Return regional monthly means using observations from the previous month."""
     if years < 1:
         raise ValueError("years must be at least 1")
     start_year = end_year - years + 1
 
     data = _read_environment(source)
-    data = data.filter(pl.col("year").is_between(start_year, end_year))
+    # Shift first so the filter includes the previous December, but not future data.
+    data = shift_months(data, 1).filter(pl.col("year").is_between(start_year, end_year))
     data = _remove_null_rows(data)
     data = _map_to_nuts3(data)
     data = _fill_missing_nuts3(data)
-    data = _average_by_nuts3(data)
-    return data
+    return _average_by_nuts3(data)

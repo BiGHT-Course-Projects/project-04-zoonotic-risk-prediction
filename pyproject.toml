@@ -28,6 +28,7 @@ dependencies = [
     "seaborn>=0.13.2",
     "statsmodels>=0.15.0",
     "tqdm>=4.70.1",
+    "wandb>=0.31.3",
     "xarray>=2026.9.0",
     "xgboost>=3.2.0",
 ]
@@ -45,6 +46,9 @@ pythonpath = ["src"]
 
 [tool.pyright]
 extraPaths = ["src"]
+
+[tool.ruff.lint.isort]
+known-third-party = ["wandb"]
 
 [build-system]
 requires = ["hatchling"]

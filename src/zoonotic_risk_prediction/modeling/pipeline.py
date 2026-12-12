@@ -1,21 +1,42 @@
 """Run a configured tabular training experiment."""
 
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any, cast
 
 import polars as pl
+import wandb
 from hydra.utils import instantiate
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
+from wandb.sdk.wandb_run import Run
+from xgboost import XGBRegressor
 
 from zoonotic_risk_prediction.modeling.data import load_tabular_dataset, to_model_arrays
-from zoonotic_risk_prediction.modeling.evaluation import prediction_frame
+from zoonotic_risk_prediction.modeling.evaluation import (
+    count_metrics,
+    prediction_frame,
+)
 from zoonotic_risk_prediction.modeling.persistence import (
     save_feature_names,
+    save_metrics,
     save_model,
     save_predictions,
 )
 from zoonotic_risk_prediction.modeling.splitting import split_dataset
 from zoonotic_risk_prediction.modeling.training import fit_regressor, predict_regressor
+from zoonotic_risk_prediction.modeling.visualization import (
+    actual_vs_predicted,
+    residuals_vs_actual,
+    risk_confusion,
+    wandb_image,
+)
 from zoonotic_risk_prediction.modeling.weighting import log_count_sample_weights
+from zoonotic_risk_prediction.modeling.xgboost_explanations import (
+    explain_xgboost,
+    global_importance,
+    native_importance,
+    prediction_columns,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -36,8 +57,36 @@ def _required_config(cfg: DictConfig, name: str) -> DictConfig:
     return section
 
 
+def _run_name(cfg: DictConfig) -> str:
+    """Name a W&B run using explicitly configured dataset metadata."""
+    model = _required_config(cfg, "model")
+    model_name = str(model.get("_target_", "model")).rsplit(".", 1)[-1]
+    label = {
+        "NegativeBinomialRegressor": "neg-bin",
+        "XGBRegressor": "xgboost",
+    }.get(model_name, model_name.lower())
+    if model_name == "XGBRegressor" and model.get("objective") == "reg:quantileerror":
+        label = "xgboost-quantile"
+    dataset = Path(str(_required_config(cfg, "data").input_path)).stem
+    return f"{label}_{dataset}_{datetime.now(UTC):%Y%m%d-%H%M%S%f}"
+
+
 def run_training(cfg: DictConfig) -> Path:
     """Load data, split, fit, predict, and persist one configured experiment."""
+    tracking = cfg.get("tracking")
+    if tracking is not None and tracking.enabled:
+        with wandb.init(
+            entity=str(tracking.entity),
+            project=str(tracking.project),
+            name=_run_name(cfg),
+            config=cast(dict[str, Any], OmegaConf.to_container(cfg, resolve=True)),
+        ) as run:
+            return _run_training(cfg, run)
+    return _run_training(cfg)
+
+
+def _run_training(cfg: DictConfig, run: Run | None = None) -> Path:
+    """Execute training and optionally log final partition metrics."""
     data_config = _required_config(cfg, "data")
     split_config = _required_config(cfg, "split")
     model_config = _required_config(cfg, "model")
@@ -56,33 +105,119 @@ def run_training(cfg: DictConfig) -> Path:
         if weighting_config.enabled
         else None
     )
-    model = fit_regressor(
-        instantiate(model_config), train_features, train_target, sample_weight=weights
+    # Hydra constructs the configured model; quantile XGBoost has one output
+    # column per quantile, while other regressors return one prediction column.
+    model = instantiate(model_config)
+    columns = (
+        prediction_columns(model) if isinstance(model, XGBRegressor) else ["prediction"]
     )
+    model = fit_regressor(model, train_features, train_target, sample_weight=weights)
 
-    frames: list[pl.DataFrame] = []
-    for partition, indices in (("train", split.train), ("test", split.test)):
-        features, _ = to_model_arrays(dataset, indices)
-        frames.append(
-            prediction_frame(
-                dataset, indices, predict_regressor(model, features), partition
-            )
-        )
+    frames: dict[str, pl.DataFrame] = {}
+    explanations: list[pl.DataFrame] = []
+    partitions = [("train", split.train), ("test", split.test)]
     if split.validation is not None:
-        validation_features, _ = to_model_arrays(dataset, split.validation)
-        frames.append(
-            prediction_frame(
-                dataset,
-                split.validation,
-                predict_regressor(model, validation_features),
-                "validation",
-            )
+        partitions.append(("validation", split.validation))
+    for partition, indices in partitions:
+        features, _ = to_model_arrays(dataset, indices)
+        frames[partition] = prediction_frame(
+            dataset,
+            indices,
+            predict_regressor(model, features, outputs=len(columns)),
+            partition,
+            columns,
         )
+        # Explain each partition separately so importance can be compared on
+        # training and held-out observations, including each quantile output.
+        if isinstance(model, XGBRegressor):
+            explanations.append(
+                explain_xgboost(
+                    model,
+                    features,
+                    dataset.feature_names,
+                    dataset.metadata.gather(indices),
+                    partition,
+                    columns,
+                )
+            )
 
+    target_column = str(data_config.target_column)
+    metrics = {
+        (
+            partition if columns == ["prediction"] else f"{partition}/{column}"
+        ): count_metrics(
+            frame[target_column].to_numpy(),
+            frame[column].to_numpy(),
+            power=float(training_config.get("evaluation_weight_power", 1.0)),
+        )
+        for partition, frame in frames.items()
+        for column in columns
+    }
     output_dir = _project_path(str(cfg.output_dir))
     save_model(model, output_dir / "model.joblib")
     save_feature_names(dataset.feature_names, output_dir / "feature_names.json")
     save_predictions(
-        pl.concat(frames, how="vertical"), output_dir / "predictions.parquet"
+        pl.concat(list(frames.values()), how="vertical"),
+        output_dir / "predictions.parquet",
     )
+    save_metrics(metrics, output_dir / "metrics.json")
+    if explanations:
+        contributions = pl.concat(explanations)
+        assert isinstance(model, XGBRegressor)
+        # Native importance summarizes the fitted trees; SHAP summarizes their
+        # contributions to individual predictions and to each partition.
+        save_predictions(
+            native_importance(model, dataset.feature_names),
+            output_dir / "feature_importance.parquet",
+        )
+        save_predictions(contributions, output_dir / "shap_values.parquet")
+        save_predictions(
+            global_importance(contributions), output_dir / "shap_importance.parquet"
+        )
+    if run is not None:
+        _log_evaluation(run, frames, target_column, metrics, columns)
     return output_dir
+
+
+def _log_evaluation(
+    run: Run,
+    frames: dict[str, pl.DataFrame],
+    target_column: str,
+    partition_metrics: dict[str, dict[str, float | int]],
+    prediction_columns: list[str],
+) -> None:
+    """Log partition metrics and diagnostic plots for each prediction output."""
+    rows = [
+        {"partition": partition, **values}
+        for partition, values in partition_metrics.items()
+    ]
+    metrics = pl.DataFrame(rows, infer_schema_length=None)
+
+    plot_split = "validation" if "validation" in frames else "test"
+    frame = frames[plot_split]
+    actual = frame[target_column].to_numpy()
+
+    table = wandb.Table(columns=[])
+    for column in metrics.columns:
+        table.add_column(column, metrics[column].to_list(), optional=True)
+
+    logged: dict[str, Any] = {"metrics": table}
+    for column in prediction_columns:
+        predicted = frame[column].to_numpy()
+        prefix = plot_split if column == "prediction" else f"{plot_split}/{column}"
+        logged[f"{prefix}/actual_vs_predicted"] = wandb_image(
+            actual_vs_predicted(actual, predicted)
+        )
+        logged[f"{prefix}/residuals_vs_actual"] = wandb_image(
+            residuals_vs_actual(actual, predicted)
+        )
+        logged[f"{prefix}/risk_confusion"] = wandb_image(
+            risk_confusion(
+                actual,
+                predicted,
+                metrics=partition_metrics[
+                    plot_split if column == "prediction" else f"{plot_split}/{column}"
+                ],
+            )
+        )
+    run.log(logged)

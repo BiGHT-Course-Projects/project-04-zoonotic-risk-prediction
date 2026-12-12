@@ -17,7 +17,7 @@ Use this structure for a new experiment:
 # @package _global_
 defaults:
   - override /data: yearly_poc
-  - override /split: temporal
+  - override /split: temporal_POC
   - override /model: xgboost
   - _self_
 

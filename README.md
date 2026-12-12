@@ -57,7 +57,7 @@ Run commands from the repository root:
 
 ```bash
 # Unweighted XGBoost POC.
-uv run python scripts/train.py split=temporal model=xgboost
+uv run python scripts/train.py split=temporal_POC model=xgboost
 
 # Weighted XGBoost POC.
 uv run python scripts/train.py experiment=xgboost_yearly_poc

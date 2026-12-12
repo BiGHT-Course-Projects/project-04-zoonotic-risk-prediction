@@ -1,6 +1,6 @@
 # @package _global_
 defaults:
-  - override /split: temporal
+  - override /split: temporal_POC
   - override /model: xgboost
   - _self_
 

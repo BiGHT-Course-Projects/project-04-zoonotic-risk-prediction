@@ -1,6 +1,6 @@
 defaults:
   - data: yearly_poc
-  - optional split: null
+  - split: temporal
   - optional model: null
   - training: default
   - optional experiment: null

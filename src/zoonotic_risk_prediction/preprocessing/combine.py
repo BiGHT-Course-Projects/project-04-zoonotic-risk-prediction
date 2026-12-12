@@ -142,8 +142,8 @@ def combine_features(
 ) -> pl.DataFrame:
     """Run selected preprocessors and left-join their values onto target rows.
 
-    Target rows with no value from any selected feature are removed. A non-zero
-    target in such a row is logged before removal; null targets count as zero.
+    Rows with null targets or no value from any selected feature are removed.
+    A non-zero target with no selected feature values is logged before removal.
     """
     if years < 1 or horizon_months < 1:
         raise ValueError("years and horizon_months must be at least 1")
@@ -202,6 +202,11 @@ def combine_features(
             covered,
             combined.height,
         )
+
+    missing_targets = combined.get_column("target").null_count()
+    if missing_targets:
+        logger.info("Removing %s rows with null targets", missing_targets)
+        combined = combined.drop_nulls(subset=["target"])
 
     combined = _remove_rows_without_features(
         combined, feature_columns, REGIONAL_MONTHLY_KEYS, logger

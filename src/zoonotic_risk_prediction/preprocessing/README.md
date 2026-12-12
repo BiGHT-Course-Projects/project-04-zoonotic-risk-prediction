@@ -118,9 +118,10 @@ years where needed. Human-case lags are already aligned and are not shifted agai
 
 The Parquet output includes the target date (`year`, `month`) and prediction
 origin (`origin_year`, `origin_month`). Treat all four date columns and
-`nuts_id` as metadata when configuring the model. Rows with no available
-human or selected feature values are removed; individual missing features are
-preserved. The output name records the period, horizon, seed and selection.
+`nuts_id` as metadata when configuring the model. Rows with null targets or no
+available human or selected feature values are removed; individual missing
+features are preserved. The output name records the period, horizon, seed and
+selection.
 
 ## Yearly POC Flow
 

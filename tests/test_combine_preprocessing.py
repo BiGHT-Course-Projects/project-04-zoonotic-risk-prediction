@@ -76,17 +76,8 @@ def test_combine_left_joins_features_and_removes_uncovered_targets(
             "origin_year": 2023,
             "origin_month": 12,
         },
-        {
-            "nuts_id": "AA003",
-            "year": 2024,
-            "month": 1,
-            "target": None,
-            "density": 3.0,
-            "gdp": None,
-            "origin_year": 2023,
-            "origin_month": 12,
-        },
     ]
+    assert "Removing 2 rows with null targets" in caplog.text
     assert "Removing 2 non-zero target rows" in caplog.text
     assert "density: 2 rows, 1 feature columns, coverage 2/5 target rows" in caplog.text
     assert "gdp: 1 rows, 1 feature columns, coverage 1/5 target rows" in caplog.text

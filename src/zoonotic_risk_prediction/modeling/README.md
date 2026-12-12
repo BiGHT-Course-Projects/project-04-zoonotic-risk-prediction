@@ -32,7 +32,8 @@ The generic pipeline currently runs these proof-of-concept components:
 
 | Configuration group | Name | Component |
 | --- | --- | --- |
-| `split` | `temporal` | `TemporalSplitter`, which trains before `test_year` and tests from that year onward. |
+| `split` | `temporal` | Default: trains before 2024, validates in 2024, and tests from 2025 onward. |
+| `split` | `temporal_POC` | Two-way yearly POC split, without validation. |
 | `model` | `xgboost` | Direct `xgboost.XGBRegressor` baseline. |
 | `model` | `xgboost_quantile` | XGBoost quantile regression with configurable quantiles. |
 | `model` | `negative_binomial` | Project `NegativeBinomialRegressor`; see the [model guide](../models/README.md). |
@@ -41,6 +42,15 @@ The [configuration guide](../../../configs/README.md) is the source of truth
 for selecting these components, their settings, and runnable commands.
 
 ## Data Contract
+
+The default `split=temporal` uses target `year` metadata to train before 2024,
+validate in 2024, and test from 2025 onward. `split=temporal_POC` remains
+available for a two-way split. If validation and test boundaries are more than
+one year apart, validation includes all years between them.
+
+The loader rejects null targets before splitting. Rows with missing targets,
+such as December 2026 in the current monthly dataset, must be excluded from
+the training input separately; missing targets are not converted to zero.
 
 `load_tabular_dataset(...)` creates a `TabularDataset` with three aligned
 parts:
@@ -259,11 +269,10 @@ XGBoost models can be explained with this helper when their inputs are available
 
 5. Add focused tests for the strategy and its boundary cases.
 
-`TemporalSplitter` is the included strategy. It requires `year` metadata,
-trains on rows before its inclusive `test_year` boundary, and tests on that year
-and later years. It is a POC holdout split without validation because the POC
-does not tune hyperparameters. The default
-`configs/modeling/split/temporal.yaml` uses 2025.
+`TemporalSplitter` requires `year` metadata. The default `temporal` configuration
+trains before 2024, validates from 2024 to before 2025, and tests from 2025
+onward. `temporal_POC` omits validation and uses its configured `test_year` as
+the train/test boundary.
 
 ## Add A Model
 

@@ -1,6 +1,6 @@
 defaults:
   - data: yearly_poc
-  - optional split: null
+  - split: temporal
   - optional model: null
   - training: default
   - optional experiment: null
@@ -12,8 +12,6 @@ tracking:
   enabled: false
   entity: ai4gh-zoonotic
   project: zoonotic-risk-prediction
-  # Forecast horizon for the run name; this does not change training data.
-  horizon_months: null
 
 hydra:
   run:

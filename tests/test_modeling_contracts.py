@@ -36,17 +36,17 @@ class _MeanRegressor:
         (
             {"_target_": "xgboost.XGBRegressor"},
             {"horizon_months": 1},
-            "xgboost_h1_monthly-data_",
+            "xgboost_monthly-data_",
         ),
         (
             {"_target_": "xgboost.XGBRegressor", "objective": "reg:quantileerror"},
             {"horizon_months": 3},
-            "xgboost-quantile_h3_monthly-data_",
+            "xgboost-quantile_monthly-data_",
         ),
         (
             {"_target_": "example.NegativeBinomialRegressor"},
             {},
-            "neg-bin_hunknown_monthly-data_",
+            "neg-bin_monthly-data_",
         ),
     ],
 )

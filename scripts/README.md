@@ -57,8 +57,9 @@ Runs one configured tabular training experiment:
 uv run python scripts/train.py split=<split-name> model=<model-name>
 ```
 
-The data configuration defaults to the yearly POC dataset. A concrete splitter
-and model configuration are required unless a named experiment selects them.
+The data configuration defaults to the yearly POC dataset, and the split
+defaults to `temporal`. A model configuration is required unless a named
+experiment selects one.
 
 To inspect the currently composed configuration:
 
@@ -71,7 +72,7 @@ uv run python scripts/train.py --help
 Run unweighted XGBoost with the temporal split:
 
 ```bash
-uv run python scripts/train.py split=temporal model=xgboost
+uv run python scripts/train.py split=temporal_POC model=xgboost
 ```
 
 Run weighted XGBoost with the named experiment:

@@ -29,7 +29,7 @@ artifacts from the shared drive while preserving their project-relative paths.
 
 ## Results Evaluation
 
-Predictions for both notebooks are available on the shared drive under
+Predictions for the two annual POC notebooks are available on the shared drive under
 `outputs/`. To run them locally, replace the repository's local `outputs/`
 folder with the `outputs/` folder from the shared drive, preserving its
 directory structure.
@@ -38,7 +38,9 @@ directory structure.
 | --- | --- |
 | `results_evaluation/negative_binomial_evaluation.ipynb` | Evaluates the negative-binomial proof-of-concept model against simple baselines and examines prediction errors. Update `RUN_DIR` to point to locally available predictions. |
 | `results_evaluation/xgboost_yearly_poc_analysis.ipynb` | Compares weighted and unweighted yearly XGBoost proof-of-concept runs using maps, regression metrics, case-detection metrics, annual observed cases, and the largest missed outbreak. It expects model outputs under `outputs/train/`. |
+| `results_evaluation/xgboost_hurdle.ipynb` | Trains only the zero-vs-positive XGBoost classifier on the supplied monthly 2010–2026 h1 dataset. Selects its probability threshold on 2025, refits on 2010–2025 and evaluates classification on January–November 2026. Saves the classifier, binary predictions and classification metrics under `outputs/hurdle_classifier/`. |
 
-The model-evaluation notebooks use interim proof-of-concept data and outputs.
-Their findings are useful for guiding future work, but are not representative of
-expected final-model performance.
+The annual notebooks use interim proof-of-concept data and outputs. The hurdle
+notebook uses the supplied monthly dataset and documents its time alignment,
+test coverage and provenance limits. These experiments guide future work;
+they do not establish final-model performance.

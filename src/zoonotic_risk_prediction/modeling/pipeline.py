@@ -67,7 +67,6 @@ def _run_name(cfg: DictConfig) -> str:
     }.get(model_name, model_name.lower())
     if model_name == "XGBRegressor" and model.get("objective") == "reg:quantileerror":
         label = "xgboost-quantile"
-    tracking = _required_config(cfg, "tracking")
     dataset = Path(str(_required_config(cfg, "data").input_path)).stem
     return f"{label}_{dataset}_{datetime.now(UTC):%Y%m%d-%H%M%S%f}"
 

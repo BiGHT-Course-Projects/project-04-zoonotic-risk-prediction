@@ -68,13 +68,8 @@ def _run_name(cfg: DictConfig) -> str:
     if model_name == "XGBRegressor" and model.get("objective") == "reg:quantileerror":
         label = "xgboost-quantile"
     tracking = _required_config(cfg, "tracking")
-    horizon = tracking.get("horizon_months")
-    if horizon is not None and (
-        isinstance(horizon, bool) or not isinstance(horizon, int) or horizon < 1
-    ):
-        raise ValueError("tracking.horizon_months must be a positive integer or null")
     dataset = Path(str(_required_config(cfg, "data").input_path)).stem
-    return f"{label}_h{horizon if horizon is not None else 'unknown'}_{dataset}_{datetime.now(UTC):%Y%m%d-%H%M%S%f}"
+    return f"{label}_{dataset}_{datetime.now(UTC):%Y%m%d-%H%M%S%f}"
 
 
 def run_training(cfg: DictConfig) -> Path:

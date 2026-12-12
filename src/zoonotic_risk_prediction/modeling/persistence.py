@@ -27,6 +27,14 @@ def save_feature_names(feature_names: Collection[str], path: Path) -> None:
     path.write_text(json.dumps(list(feature_names), indent=2) + "\n", encoding="utf-8")
 
 
+def save_class_mapping(mapping: dict[str, list[int] | list[str]], path: Path) -> None:
+    """Save classification boundaries and labels without replacing an artifact."""
+    _prepare_output_path(path)
+    path.write_text(
+        json.dumps(mapping, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
+
 def save_metrics(metrics: dict[str, dict[str, float | int]], path: Path) -> None:
     """Save partition-level metrics as JSON without replacing an existing file."""
     _prepare_output_path(path)

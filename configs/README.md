@@ -142,7 +142,12 @@ training, rather than replacing missing targets with zeros.
 `bins=risk_four_levels` defines the proposed classes 0, 1–4, 5–9 and 10+
 using thresholds 1, 5 and 10. Each threshold is the inclusive lower bound of
 the higher class. The bin definition is optional and does not change regression
-training. It will be used by the classification pipeline when that is added.
+training. To train a classifier with this definition, select
+`task=classification model=xgboost_classifier bins=risk_four_levels` alongside
+the appropriate data configuration. The current classifier stage saves the
+model, bin mapping and predictions, including original counts and per-class
+probabilities. Classification metrics, W&B tracking, weighting and explanations
+are not yet supported.
 
 ### Available POC Configurations
 

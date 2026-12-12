@@ -57,20 +57,34 @@ def _required_config(cfg: DictConfig, name: str) -> DictConfig:
     return section
 
 
+def _run_name(cfg: DictConfig) -> str:
+    """Name a W&B run using explicitly configured dataset metadata."""
+    model = _required_config(cfg, "model")
+    model_name = str(model.get("_target_", "model")).rsplit(".", 1)[-1]
+    label = {
+        "NegativeBinomialRegressor": "neg-bin",
+        "XGBRegressor": "xgboost",
+    }.get(model_name, model_name.lower())
+    if model_name == "XGBRegressor" and model.get("objective") == "reg:quantileerror":
+        label = "xgboost-quantile"
+    tracking = _required_config(cfg, "tracking")
+    horizon = tracking.get("horizon_months")
+    if horizon is not None and (
+        isinstance(horizon, bool) or not isinstance(horizon, int) or horizon < 1
+    ):
+        raise ValueError("tracking.horizon_months must be a positive integer or null")
+    dataset = Path(str(_required_config(cfg, "data").input_path)).stem
+    return f"{label}_h{horizon if horizon is not None else 'unknown'}_{dataset}_{datetime.now(UTC):%Y%m%d-%H%M%S%f}"
+
+
 def run_training(cfg: DictConfig) -> Path:
     """Load data, split, fit, predict, and persist one configured experiment."""
     tracking = cfg.get("tracking")
     if tracking is not None and tracking.enabled:
-        target = str(_required_config(cfg, "model").get("_target_", "model"))
-        model_name = target.rsplit(".", 1)[-1]
-        model_label = {
-            "NegativeBinomialRegressor": "neg-bin",
-            "XGBRegressor": "xgboost",
-        }.get(model_name, model_name)
         with wandb.init(
             entity=str(tracking.entity),
             project=str(tracking.project),
-            name=f"{model_label}-{datetime.now(UTC):%Y%m%d%H%M%S%f}",
+            name=_run_name(cfg),
             config=cast(dict[str, Any], OmegaConf.to_container(cfg, resolve=True)),
         ) as run:
             return _run_training(cfg, run)

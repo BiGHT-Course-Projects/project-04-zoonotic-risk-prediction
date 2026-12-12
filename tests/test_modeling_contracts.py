@@ -9,7 +9,7 @@ import pytest
 from omegaconf import OmegaConf
 
 from zoonotic_risk_prediction.modeling.data import TabularDataset
-from zoonotic_risk_prediction.modeling.pipeline import run_training
+from zoonotic_risk_prediction.modeling.pipeline import _run_name, run_training
 from zoonotic_risk_prediction.modeling.splitting import SplitIndices
 
 
@@ -28,6 +28,39 @@ class _MeanRegressor:
 
     def predict(self, features: np.ndarray) -> np.ndarray:
         return np.full(features.shape[0], self.mean)
+
+
+@pytest.mark.parametrize(
+    ("model", "tracking", "expected"),
+    [
+        (
+            {"_target_": "xgboost.XGBRegressor"},
+            {"horizon_months": 1},
+            "xgboost_h1_monthly-data_",
+        ),
+        (
+            {"_target_": "xgboost.XGBRegressor", "objective": "reg:quantileerror"},
+            {"horizon_months": 3},
+            "xgboost-quantile_h3_monthly-data_",
+        ),
+        (
+            {"_target_": "example.NegativeBinomialRegressor"},
+            {},
+            "neg-bin_hunknown_monthly-data_",
+        ),
+    ],
+)
+def test_wandb_run_names(model: dict, tracking: dict, expected: str) -> None:
+    name = _run_name(
+        OmegaConf.create(
+            {
+                "model": model,
+                "tracking": tracking,
+                "data": {"input_path": "data/monthly-data.parquet"},
+            }
+        )
+    )
+    assert name.startswith(expected)
 
 
 @pytest.mark.parametrize("tracking_enabled", [False, True])

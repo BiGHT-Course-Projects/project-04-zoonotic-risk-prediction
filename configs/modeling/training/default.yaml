@@ -2,5 +2,10 @@ weighting:
   enabled: false
   alpha: 1.0
 
+# Classification only: none, balanced (inverse class frequency), or count.
+classification_weighting:
+  method: none
+  alpha: 1.0
+
 # Evaluation weights are (1 + observed cases) ** power.
 evaluation_weight_power: 1.0

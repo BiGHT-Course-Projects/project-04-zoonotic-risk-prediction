@@ -9,7 +9,7 @@ from numpy.typing import NDArray
 
 
 def native_importance(
-    model: xgb.XGBRegressor, feature_names: Sequence[str]
+    model: xgb.XGBRegressor | xgb.XGBClassifier, feature_names: Sequence[str]
 ) -> pl.DataFrame:
     """Return XGBoost's tree-based scores, including unused features."""
     booster = model.get_booster()
@@ -59,7 +59,7 @@ def prediction_columns(model: xgb.XGBRegressor) -> list[str]:
 
 
 def explain_xgboost(
-    model: xgb.XGBRegressor,
+    model: xgb.XGBRegressor | xgb.XGBClassifier,
     features: NDArray[np.float64],
     feature_names: Sequence[str],
     metadata: pl.DataFrame,

@@ -144,13 +144,26 @@ targets are positive; R² is omitted for fewer than two observations or constant
 targets. It also reports weighted MAE and RMSE using weights
 `(1 + observed cases) ** evaluation_weight_power` (default 1), risk-bin
 accuracy, and regression metrics within each observed bin: [0, 1), [1, 5),
-[5, 10), [10, 20) and 20+. Predictions are binned without rounding; negative
+[5, 15) and 15+. Predictions are binned without rounding; negative
 predictions are assigned to the lowest bin. Empty-bin metrics are omitted.
 Actual-vs-predicted, residual and risk-bin confusion plots use validation when
 available, otherwise test. Quantile outputs are evaluated separately.
 See the
 [configuration guide](../../../configs/README.md) for setup and
 [outputs/README.md](../../../outputs/README.md) for artifact details.
+
+## Negative-binomial regularization
+
+`model.regularization_strength` controls an optional L1 penalty on standardized
+feature coefficients. The default `0.0` preserves the unregularized fit; a
+positive value uses statsmodels' L1 optimizer. The intercept and dispersion
+are not penalized. The strength is relative to the mean negative log-likelihood
+and is separate from training sample weighting and evaluation weighting.
+Select it using validation data and check convergence and held-out predictions.
+For the monthly dataset, `model.log1p_features=[current_human_count]` applies
+`log1p` to the count at the forecast origin before scaling, during both fitting
+and prediction. This option defaults to an empty list and does not alter the
+Parquet dataset; the transformation is stored in the saved model.
 
 ## XGBoost quantiles and explanations
 

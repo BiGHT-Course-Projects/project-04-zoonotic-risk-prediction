@@ -79,3 +79,60 @@ def test_summary_includes_feature_names(fitted_data):
     summary = model.describe(["temperature", "population"])
     for name in ["intercept", "temperature", "population", "alpha"]:
         assert name in summary
+
+
+def test_regularized_model_shrinks_coefficients(fitted_data):
+    unregularized, features = fitted_data
+    rng = np.random.default_rng(7)
+    means = np.exp(
+        0.8 + 0.5 * (features[:, 0] - features[:, 0].mean()) / features[:, 0].std()
+    )
+    target = rng.negative_binomial(2, 2 / (2 + means))
+    plain = NegativeBinomialRegressor().fit(features, target)
+    regularized = NegativeBinomialRegressor(regularization_strength=0.05).fit(
+        features, target
+    )
+    assert regularized.result_ is not None
+    assert plain.result_ is not None
+    assert regularized.result_.mle_retvals["converged"]
+    assert np.linalg.norm(regularized.result_.params[1:-1], 1) < np.linalg.norm(
+        plain.result_.params[1:-1], 1
+    )
+    assert np.isfinite(regularized.predict(features[:10])).all()
+    assert regularized.result_.params[-1] > 0
+    assert unregularized.regularization_strength == 0
+
+
+@pytest.mark.parametrize("strength", [-1, float("inf"), float("nan")])
+def test_invalid_regularization_strength(strength):
+    with pytest.raises(ValueError, match="regularization_strength"):
+        NegativeBinomialRegressor(regularization_strength=strength).fit(
+            [[0], [1]], [0, 1]
+        )
+
+
+def test_log1p_feature_transform_is_preserved(fitted_data, tmp_path):
+    import joblib
+
+    _, features = fitted_data
+    features = np.abs(features)
+    rng = np.random.default_rng(42)
+    target = rng.negative_binomial(2, 0.5, len(features))
+    model = NegativeBinomialRegressor(log1p_features=["current_human_count"])
+    model.set_feature_names(["current_human_count", "other"])
+    model.fit(features, target)
+    assert model.scaler_ is not None
+    np.testing.assert_allclose(
+        np.asarray(model.scaler_.mean_)[0], np.log1p(features[:, 0]).mean()
+    )
+    path = tmp_path / "model.joblib"
+    joblib.dump(model, path)
+    np.testing.assert_allclose(
+        joblib.load(path).predict(features[:5]), model.predict(features[:5])
+    )
+    with pytest.raises(ValueError, match="non-negative"):
+        model.predict([[-1, 1]])
+    with pytest.raises(ValueError, match="missing"):
+        NegativeBinomialRegressor(log1p_features=["unknown"]).set_feature_names(
+            ["other"]
+        )

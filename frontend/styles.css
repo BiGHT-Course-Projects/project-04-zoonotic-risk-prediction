@@ -6,36 +6,33 @@
   color-scheme: dark;
   --bg: #080e19;
   --card: #0d1523;
-  --card-top: #101b2c;
   --line: #1b2b3e;
-  --muted: #74849c;
   --text: #e4edf8;
   --cyan: #4acbff;
-  --low: #48c5ad;
-  --moderate: #edbe6b;
-  --high: #fa7889;
-  --mono: "Space Grotesk", monospace;
+  --font-display: "Space Grotesk", sans-serif;
+  --control-border: #355066;
+  --focus-accent: #62d4ec;
   --font: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 /* A shared palette keeps reported case counts identical across both maps. */
 [data-case-level="zero"] {
+  --case-rank: #8bb2c5;
   --case-fill: #254655;
   --case-stroke: #53717f;
 }
 [data-case-level="few"] {
+  --case-rank: var(--case-stroke);
   --case-fill: #a89f72;
   --case-stroke: #cec18a;
 }
 [data-case-level="some"] {
+  --case-rank: var(--case-stroke);
   --case-fill: #bf9156;
   --case-stroke: #deb378;
 }
-[data-case-level="many"] {
-  --case-fill: #c47550;
-  --case-stroke: #e69a78;
-}
 [data-case-level="most"] {
+  --case-rank: var(--case-stroke);
   --case-fill: #b94e65;
   --case-stroke: #e88496;
 }
@@ -300,8 +297,8 @@ select option {
 
 @media (prefers-reduced-motion: reduce) {
   *,
-  *:before,
-  *:after {
+  *::before,
+  *::after {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;

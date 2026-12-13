@@ -206,11 +206,30 @@ uv run python frontend/tools/prepare_country_boundaries.py
 ## Frontend development checks
 
 Shared typography, layout, and navigation live in `styles.css`; map-specific
-styles live in `map.css`, the location form lives in `location.css`, and area
-selection plus case-entry styles live in `forecast.css`.
+styles are split between `map.css` (geometry and legend), `map-controls.css`
+(period and mode controls), `region-panel.css` (region details, intervals, SHAP
+and search), and `map-loading.css` (startup and loading states). The location form
+lives in `location.css`, area selection and case entry in `forecast.css`, and the
+tutorial player in `video.css`.
 Each file keeps its responsive rules together, with one base definition per
 selector instead of successive overrides. The location form uses display units, converted by its prediction helper; the
 forecast page uses the feature table’s existing training units.
+
+Browser scripts use native ES modules with explicit imports. `app.js` keeps the
+Europe map's state and period selection private; `map-loader.js` draws regions,
+`map-navigation.js` handles pan/zoom/centering, `region-search.js` handles search,
+and `region-panel.js` renders the selected region. Shared map settings live in
+`map-config.js`, and both maps use the projection in `map-geometry.js`.
+Observed counts are normalized from the API's `target` field to `observed` in UI state.
+
+`assets/map-data.json.gz` contains only region IDs, labels and country names.
+Detailed geometry comes from the NUTS GeoJSON and is projected in the browser;
+there are no duplicate precomputed paths or mock prediction CSVs. Regenerate the
+label asset from the shared NUTS reference with:
+
+```bash
+uv run python frontend/tools/prepare_map.py
+```
 
 From `frontend/`, install development tools and run the checks:
 

@@ -1,5 +1,21 @@
-"use strict";
-
+import {
+  fetchTrainingJSON,
+  loadMapMetadata,
+  loadMapBoundaries,
+  loadCountryBoundaries,
+} from "./data.js";
+import { MapGeometry } from "./map-geometry.js";
+import { MapScale } from "./map-scale.js";
+import { ForecastPeriods } from "./forecast-periods.js";
+import {
+  INITIAL_VIEW,
+  MAX_VIEW_WIDTH,
+  FORECAST_MIN_VIEW_WIDTH,
+  FORECAST_DRAG_THRESHOLD_PX,
+  WHEEL_ZOOM_STEP,
+  ZOOM_STEP,
+  REQUEST_TIMEOUT_MS,
+} from "./map-config.js";
 // Drafts stay in this tab. Forecast requests send case counts to the local server,
 // which combines them with the selected region's saved public features.
 (() => {
@@ -15,7 +31,7 @@
   const csvInput = byId("forecast-csv-file");
   const templateButton = byId("forecast-template-download");
   const formatCases = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 3 });
-  const initialView = { x: -150, y: -790, w: 610, h: 390 };
+
   const drafts = new Map();
   const selections = { country: "", region: "" };
   const regionCountries = new Map();
@@ -30,7 +46,7 @@
   let activeMonth = "";
   let areas = [];
   let selected;
-  let view = { ...initialView };
+  let view = { ...INITIAL_VIEW };
   let pointer;
 
   function svgElement(tag, attributes) {
@@ -463,7 +479,7 @@
   }
 
   function zoom(factor, center = { x: view.x + view.w / 2, y: view.y + view.h / 2 }) {
-    const width = Math.max(35, Math.min(1500, view.w * factor));
+    const width = Math.max(FORECAST_MIN_VIEW_WIDTH, Math.min(MAX_VIEW_WIDTH, view.w * factor));
     const ratio = width / view.w;
     view = {
       x: center.x - (center.x - view.x) * ratio,
@@ -492,7 +508,10 @@
   });
   map.addEventListener("pointermove", (event) => {
     if (!pointer) return;
-    if (Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) > 4)
+    if (
+      Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) >
+      FORECAST_DRAG_THRESHOLD_PX
+    )
       pointer.moved = true;
     if (!pointer.moved) return;
     const point = mapPoint(event, pointer.inverse);
@@ -512,7 +531,7 @@
     "wheel",
     (event) => {
       event.preventDefault();
-      zoom(event.deltaY > 0 ? 1.13 : 0.885, mapPoint(event));
+      zoom(event.deltaY > 0 ? WHEEL_ZOOM_STEP : 1 / WHEEL_ZOOM_STEP, mapPoint(event));
     },
     { passive: false },
   );
@@ -538,12 +557,13 @@
     }
   });
 
-  byId("forecast-map-zoom-in").addEventListener("click", () => zoom(0.75));
-  byId("forecast-map-zoom-out").addEventListener("click", () => zoom(1.33));
+  byId("forecast-map-zoom-in").addEventListener("click", () => zoom(ZOOM_STEP));
+  byId("forecast-map-zoom-out").addEventListener("click", () => zoom(1 / ZOOM_STEP));
   byId("forecast-map-reset").addEventListener("click", () => {
-    view = { ...initialView };
+    view = { ...INITIAL_VIEW };
     applyView();
   });
+  applyView();
   byId("forecast-map-retry").addEventListener("click", loadMap);
   byId("forecast-view-button").addEventListener("click", loadMap);
   picker.addEventListener("change", () => selectArea(picker.value));
@@ -593,7 +613,7 @@
     const version = ++requestVersion;
     const controller = new AbortController();
     pendingRequest = controller;
-    const timeout = setTimeout(() => controller.abort(), 60000);
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     renderResult();
     try {
       const payload = countryMode
@@ -752,7 +772,7 @@
     const controller = new AbortController();
     pendingTemplate = controller;
     byId("forecast-error").hidden = true;
-    const timeout = setTimeout(() => controller.abort(), 60000);
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     renderResult();
     try {
       const query = new URLSearchParams({ country, observation_month: month });

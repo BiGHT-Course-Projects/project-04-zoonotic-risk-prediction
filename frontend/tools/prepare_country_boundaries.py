@@ -13,25 +13,26 @@ from pathlib import Path
 from shapely import union_all
 from shapely.geometry import mapping, shape
 
-ROOT = Path(__file__).resolve().parents[2]
+from zoonotic_risk_prediction.paths import NUTS3_PATH, PROJECT_ROOT
 
 
 def main() -> None:
+    """Read NUTS regions and write validated detailed country boundaries."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--nuts",
         type=Path,
-        default=ROOT / "frontend/assets/NUTS_RG_01M_2021_4326_LEVL_3.geojson",
+        default=NUTS3_PATH,
     )
     parser.add_argument(
         "--output",
         type=Path,
-        default=ROOT / "frontend/assets/country-boundaries-01m.geojson.gz",
+        default=PROJECT_ROOT / "frontend/assets/country-boundaries-01m.geojson.gz",
     )
     args = parser.parse_args()
     geometries = defaultdict(list)
     names = {}
-    for feature in json.loads(args.nuts.read_text())["features"]:
+    for feature in json.loads(args.nuts.read_text(encoding="utf-8"))["features"]:
         properties = feature["properties"]
         country = properties["CNTR_CODE"]
         geometries[country].append(shape(feature["geometry"]))

@@ -1,11 +1,10 @@
-"use strict";
-
+import { MAP_SCALE } from "./map-config.js";
 // Both map views use the same projection and unsimplified source coordinates.
-const MapGeometry = (() => {
+export const MapGeometry = (() => {
   const paths = new WeakMap();
   const project = ([longitude, latitude]) => [
-    (650 * longitude * Math.PI) / 180,
-    -650 * Math.log(Math.tan(Math.PI / 4 + (latitude * Math.PI) / 360)),
+    (MAP_SCALE * longitude * Math.PI) / 180,
+    -MAP_SCALE * Math.log(Math.tan(Math.PI / 4 + (latitude * Math.PI) / 360)),
   ];
 
   return {

@@ -1,5 +1,3 @@
-"use strict";
-
 // Shared navigation stays independent of each page's controls and data.
 (() => {
   const views = Array.from(

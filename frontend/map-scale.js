@@ -1,7 +1,5 @@
-"use strict";
-
 // Case-count thresholds for NUTS3 regions and country totals.
-const MapScale = {
+export const MapScale = {
   caseBins: [
     ["zero", "0–0.5", 0.5],
     ["few", "1–4", 4],

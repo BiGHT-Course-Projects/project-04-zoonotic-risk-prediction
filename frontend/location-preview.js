@@ -1,5 +1,4 @@
-"use strict";
-
+import { ForecastPeriods } from "./forecast-periods.js";
 // Predict with the saved model through the local Python endpoint.
 (() => {
   const form = document.querySelector("#location-form");

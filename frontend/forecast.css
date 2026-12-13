@@ -279,7 +279,7 @@
   display: block;
   margin: 7px 0;
   color: #dbf2ff;
-  font: 25px var(--mono);
+  font: 25px var(--font-display);
   overflow-wrap: anywhere;
 }
 
@@ -417,7 +417,7 @@
 }
 .forecast-result strong {
   display: block;
-  font: 48px var(--mono);
+  font: 48px var(--font-display);
   margin-top: 10px;
 }
 .forecast-result p {

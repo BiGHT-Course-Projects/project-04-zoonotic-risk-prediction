@@ -19,7 +19,7 @@
 
 .section-eyebrow {
   color: #839eb4;
-  font: 10px var(--mono);
+  font: 10px var(--font-display);
   letter-spacing: 1.5px;
 }
 
@@ -45,7 +45,7 @@
   border: 1px solid #32485a;
   border-radius: 4px;
   color: #abc0cf;
-  font: 10px var(--mono);
+  font: 10px var(--font-display);
 }
 
 .location-layout {
@@ -293,7 +293,7 @@ fieldset.feature-card {
 
 .preview-case-count strong {
   display: block;
-  font: 60px var(--mono);
+  font: 60px var(--font-display);
   line-height: 1.2;
   letter-spacing: -2px;
   margin: 12px 0;

@@ -7,13 +7,6 @@ const regions = [
   { id: "FR101", name: "Paris", country: "FR", countryName: "France", coordinates: [2.3, 48.8] },
 ];
 
-const mapRegions = regions.map((region) => {
-  const [longitude, latitude] = region.coordinates;
-  const x = (650 * longitude * Math.PI) / 180;
-  const y = -650 * Math.log(Math.tan(Math.PI / 4 + (latitude * Math.PI) / 360));
-  return { ...region, path: `M${x},${y}h10v-10h-10Z` };
-});
-
 const detailedBoundaries = {
   type: "FeatureCollection",
   features: regions.map(({ id, name, country, countryName, coordinates: [x, y] }) => ({
@@ -145,7 +138,9 @@ const test = base.extend({
       });
     });
     await page.route("**/assets/map-data.json.gz", (route) =>
-      route.fulfill({ json: { regions: mapRegions, countries: mapRegions } }),
+      route.fulfill({
+        json: { regions: regions.map(({ id, name, countryName }) => ({ id, name, countryName })) },
+      }),
     );
     await page.route("**/assets/NUTS_RG_01M_2021_4326_LEVL_3.geojson", (route) =>
       route.fulfill({ json: detailedBoundaries }),

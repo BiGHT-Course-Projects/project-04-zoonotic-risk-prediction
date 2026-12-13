@@ -1,8 +1,6 @@
-"use strict";
-
 // In the final feature table, current_human_count belongs to the origin month;
 // human_count_lag_12 belongs to the target month minus twelve months.
-const ForecastPeriods = (() => {
+export const ForecastPeriods = (() => {
   const formatter = new Intl.DateTimeFormat("en-GB", {
     month: "long",
     year: "numeric",

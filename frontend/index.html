@@ -10,20 +10,18 @@
     />
     <title>WNV Prediction</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="styles.css?v=prediction-interval-07" />
-    <link rel="stylesheet" href="map.css?v=signed-shap-12" />
-    <link rel="stylesheet" href="location.css?v=live-model-02" />
-    <link rel="stylesheet" href="forecast.css?v=country-sync-04" />
+    <link rel="stylesheet" href="styles.css?v=review-01" />
+    <link rel="stylesheet" href="map.css?v=review-01" />
+    <link rel="stylesheet" href="map-controls.css?v=review-01" />
+    <link rel="stylesheet" href="region-panel.css?v=review-01" />
+    <link rel="stylesheet" href="map-loading.css?v=review-01" />
+    <link rel="stylesheet" href="location.css?v=review-01" />
+    <link rel="stylesheet" href="forecast.css?v=review-01" />
     <link rel="stylesheet" href="video.css?v=tutorial-01" />
-    <script src="region-features.js?v=3" defer></script>
-    <script src="data.js?v=shap-features-10" defer></script>
-    <script src="map-geometry.js?v=1" defer></script>
-    <script src="map-scale.js?v=case-bins-04" defer></script>
-    <script src="forecast-periods.js?v=1" defer></script>
-    <script src="app.js?v=signed-shap-12" defer></script>
-    <script src="navigation.js?v=2" defer></script>
-    <script src="location-preview.js?v=live-model-02" defer></script>
-    <script src="forecast.js?v=country-sync-04" defer></script>
+    <script type="module" src="app.js?v=review-01"></script>
+    <script type="module" src="navigation.js?v=review-01"></script>
+    <script type="module" src="location-preview.js?v=review-01"></script>
+    <script type="module" src="forecast.js?v=review-01"></script>
   </head>
   <body>
     <main id="main">
@@ -132,7 +130,6 @@
               </div>
               <svg
                 id="raw-boundary-map"
-                viewBox="-150 -790 610 390"
                 role="group"
                 aria-label="Interactive map of European NUTS3 regions"
                 tabindex="0"
@@ -403,7 +400,6 @@
             <div class="forecast-map-viewport">
               <svg
                 id="forecast-map"
-                viewBox="-150 -790 610 390"
                 role="group"
                 aria-label="Select a NUTS3 region for your forecast"
                 tabindex="0"

@@ -221,7 +221,7 @@ test("navigation stays above map controls and preserves location inputs", async 
   const original = await nav.boundingBox();
   const controls = await page.locator("#map-options").boundingBox();
   expect(controls.y).toBeGreaterThan(original.y + original.height);
-  for (const view of ["location", "forecast", "map", "location"]) {
+  for (const view of ["location", "forecast", "video", "map", "location"]) {
     await page.locator(`#${view}-view-button`).click();
     await expect(page.locator(`#${view}-view`)).not.toHaveAttribute("hidden");
     await expect(page.locator(`#${view}-view-button`)).toHaveAttribute("aria-pressed", "true");
@@ -401,4 +401,44 @@ test.describe("without training data", () => {
     await page.getByRole("button", { name: "Predict cases", exact: true }).click();
     await expect(page.locator("#preview-cases")).toHaveText("6.5");
   });
+});
+
+test("zooming in then out restores the view on both maps", async ({ page }) => {
+  await expect(page.locator("#startup-screen")).toBeHidden();
+  for (const [tab, map, zoomIn, zoomOut] of [
+    ["map", "#raw-boundary-map", "#raw-zoom-in", "#raw-zoom-out"],
+    ["forecast", "#forecast-map", "#forecast-map-zoom-in", "#forecast-map-zoom-out"],
+  ]) {
+    await page.locator(`#${tab}-view-button`).click();
+    if (tab === "forecast") await expect(page.locator("#forecast-map-message")).toBeHidden();
+    const initial = (await page.locator(map).getAttribute("viewBox")).split(" ").map(Number);
+    await page.locator(zoomIn).click();
+    const zoomed = (await page.locator(map).getAttribute("viewBox")).split(" ").map(Number);
+    expect(zoomed[2]).toBeLessThan(initial[2]);
+    await page.locator(zoomOut).click();
+    const restored = (await page.locator(map).getAttribute("viewBox")).split(" ").map(Number);
+    restored.forEach((value, index) => expect(value).toBeCloseTo(initial[index], 8));
+  }
+});
+
+test("gzipped metadata preserves accents and supports accent-insensitive search", async ({
+  page,
+}) => {
+  const { gzipSync } = require("node:zlib");
+  await page.route("**/assets/map-data.json.gz", (route) =>
+    route.fulfill({
+      contentType: "application/gzip",
+      body: gzipSync(
+        JSON.stringify({
+          regions: [{ id: "ITI44", name: "Látina", countryName: "Italy" }],
+        }),
+      ),
+    }),
+  );
+  await page.reload();
+  await expect(page.locator("#startup-screen")).toBeHidden();
+  await page.locator("#region-search-input").fill("latina");
+  await expect(page.locator("#region-search-results strong")).toHaveText("Látina");
+  await page.locator("#region-search-form").press("Enter");
+  await expect(page.locator("#region-panel-title")).toHaveText("Látina");
 });

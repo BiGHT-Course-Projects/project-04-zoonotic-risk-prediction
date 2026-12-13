@@ -23,6 +23,39 @@ Feature selection uses `environment`, `animal`, `density`, `gdp`, `population`,
 and `urban_rural`. The regional human target preprocessor must be integrated
 before running the full monthly pipeline.
 
+## `create_dataset_subset.py`
+
+Create a new Parquet dataset from an existing one, without rerunning
+preprocessing or modifying the source:
+
+```bash
+uv run python scripts/create_dataset_subset.py \
+  input=data/preprocessed/features_nuts3_2010-2026_h1_seed0_all.parquet \
+  'years=[2018,2022,2023,2024,2025,2026]' \
+  case_countries=true
+```
+
+Settings are defined in `configs/preprocessing/subset.yaml`. Use `years` alone
+to retain selected target years, `case_countries=true` alone
+to retain countries from their first positive-target year onwards, or both as
+above. The country sets are calculated from the full input period **before**
+filtering years. They use the first two characters of `nuts_id` and positive
+targets in the preprocessed dataset; they do not recover unmapped source
+reports. Zero-target rows for eligible countries are retained.
+
+By default, the output goes into `data/preprocessed/`. Its name starts with the
+input filename, followed by `_cumulative_case_countries` if that filter is
+enabled and `_years-<year>-<year>...` if years are selected. Years are sorted.
+For example, `source.parquet` with both filters and `years=[2022,2024]` becomes
+`source_cumulative_case_countries_years-2022-2024.parquet`. Set `output_dir` to
+change the directory, or `output=path/to/name.parquet` for an explicit path.
+The output must not already exist.
+
+**Forecasting caution:** the country filter includes a country in the same year
+as its first positive target, potentially using future outcomes to select that
+year's rows. Treat this as a descriptive subset, not a leakage-safe forecasting
+cohort.
+
 ## Yearly POC preprocessing
 
 Builds the retrospective yearly proof-of-concept feature dataset from annual

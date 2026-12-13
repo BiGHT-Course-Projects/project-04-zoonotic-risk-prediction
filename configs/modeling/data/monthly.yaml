@@ -1,0 +1,5 @@
+# Monthly subset retaining 2018, 2019 and 2022–2026 (excluding 2020–2021).
+input_path: data/preprocessed/features_nuts3_2010-2026_h1_seed0_all_years-2018-2019-2022-2023-2024-2025-2026.parquet
+target_column: target
+metadata_columns: [nuts_id, year, month, origin_year, origin_month]
+drop_incomplete_rows: false

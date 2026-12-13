@@ -168,8 +168,8 @@ def attach_quantile_bounds(point_path, frame, point_config):
         if (
             OmegaConf.select(config, "model.objective") != "reg:quantileerror"
             or OmegaConf.select(config, "training.weighting.enabled") is not False
-            or config.get("data") != point_config.data
-            or config.get("split") != point_config.split
+            or OmegaConf.select(config, "data") != point_config.data
+            or OmegaConf.select(config, "split") != point_config.split
         ):
             continue
         quantiles = pl.scan_parquet(path)
@@ -306,6 +306,8 @@ def read_run(path, year=None, month=None):
                     raise ValueError(f"Invalid {name} in training output")
             result[name] = value
         lower, upper = row.get("prediction_lower"), row.get("prediction_upper")
+        result["prediction_lower"] = None
+        result["prediction_upper"] = None
         status = "missing"
         if lower is not None and upper is not None:
             if not math.isfinite(lower) or not math.isfinite(upper):
@@ -316,8 +318,8 @@ def read_run(path, year=None, month=None):
                 status = "mismatched"
             else:
                 status = "available"
-        result["prediction_lower"] = float(lower) if status == "available" else None
-        result["prediction_upper"] = float(upper) if status == "available" else None
+                result["prediction_lower"] = float(lower)
+                result["prediction_upper"] = float(upper)
         result["interval_status"] = status
         explanation = shap.get(
             tuple(row[k] for k in shap_keys), {"status": "missing", "features": []}

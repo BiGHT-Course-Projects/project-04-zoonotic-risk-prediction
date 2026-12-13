@@ -20,7 +20,7 @@ from zoonotic_risk_prediction.models.location_prediction import (
 
 @pytest.fixture
 def form_payload():
-    features = dict.fromkeys(BOUNDS, 0)
+    features: dict[str, int | float] = dict.fromkeys(BOUNDS, 0)
     features.update(
         current_human_count=12,
         human_count_lag_12=8,

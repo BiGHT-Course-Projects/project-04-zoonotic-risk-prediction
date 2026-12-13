@@ -66,6 +66,7 @@ def _run_name(cfg: DictConfig) -> str:
     label = {
         "NegativeBinomialRegressor": "neg-bin",
         "XGBRegressor": "xgboost",
+        "XGBClassifier": "xgboost-classifier",
     }.get(model_name, model_name.lower())
     if model_name == "XGBRegressor" and model.get("objective") == "reg:quantileerror":
         label = "xgboost-quantile"
@@ -82,8 +83,6 @@ def run_training(cfg: DictConfig) -> Path:
     if task_type not in {"regression", "classification"}:
         raise ValueError(f"Unknown modeling task: {task_type}")
     tracking = cfg.get("tracking")
-    if task_type == "classification" and tracking is not None and tracking.enabled:
-        raise ValueError("W&B tracking for classification is not yet supported")
     if tracking is not None and tracking.enabled:
         with wandb.init(
             entity=str(tracking.entity),
@@ -112,7 +111,10 @@ def _run_training(cfg: DictConfig, run: Run | None = None) -> Path:
     if isinstance(task, DictConfig) and task.get("type") == "classification":
         weighting = _required_config(training_config, "weighting")
         if weighting.enabled:
-            raise ValueError("Classification sample weighting is not yet supported")
+            raise ValueError("Use training.classification_weighting for classification")
+        classification_weighting = _required_config(
+            training_config, "classification_weighting"
+        )
         bins = instantiate(_required_config(cfg, "bins"))
         if not isinstance(bins, CountBins):
             raise TypeError("Classification requires a CountBins configuration")
@@ -120,7 +122,14 @@ def _run_training(cfg: DictConfig, run: Run | None = None) -> Path:
         if not isinstance(classifier, XGBClassifier):
             raise TypeError("Classification requires an XGBClassifier model")
         return train_classifier(
-            dataset, split, classifier, bins, _project_path(str(cfg.output_dir))
+            dataset,
+            split,
+            classifier,
+            bins,
+            _project_path(str(cfg.output_dir)),
+            weighting_method=str(classification_weighting.method),
+            weighting_alpha=float(classification_weighting.alpha),
+            run=run,
         )
     train_features, train_target = to_model_arrays(dataset, split.train)
     weighting_config = _required_config(training_config, "weighting")

@@ -110,7 +110,9 @@ Use the `defaults` list in `modeling/config.yaml` to choose the standard variant
 defaults:
   - data: yearly_poc
   - split: temporal
+  - task: regression
   - optional model: null
+  - optional bins: null
   - training: default
   - optional experiment: null
   - _self_
@@ -142,12 +144,36 @@ training, rather than replacing missing targets with zeros.
 `bins=risk_four_levels` defines the proposed classes 0, 1–4, 5–9 and 10+
 using thresholds 1, 5 and 10. Each threshold is the inclusive lower bound of
 the higher class. The bin definition is optional and does not change regression
-training. To train a classifier with this definition, select
-`task=classification model=xgboost_classifier bins=risk_four_levels` alongside
-the appropriate data configuration. The current classifier stage saves the
-model, bin mapping and predictions, including original counts and per-class
-probabilities. Classification metrics, W&B tracking, weighting and explanations
-are not yet supported.
+training. Run the monthly classifier baseline with:
+
+```bash
+uv run python scripts/train.py experiment=xgboost_classification
+```
+
+The experiment uses `data=monthly`, `task=classification`,
+`model=xgboost_classifier` and `bins=risk_four_levels`. The 2010–2026 monthly
+Parquet file must already exist. To define alternative classes, select another
+bin config or override `bins.thresholds` and `bins.labels` together. All
+configured classes must have at least one training observation.
+
+The default classifier is unweighted. Set
+`training.classification_weighting.method=balanced` for inverse-frequency
+class weights or `training.classification_weighting.method=count` for
+`1 + alpha * log(1 + count)`, with
+`training.classification_weighting.alpha=1.0` by default. The regression
+`training.weighting` setting cannot be combined with classification.
+Weighting may change probability calibration; validation metrics are always
+computed on the unweighted validation population.
+
+The classifier saves original counts, class IDs and per-class probabilities,
+as well as `class_mapping.json`, `metrics.json`, `confusion_matrices.parquet`,
+native feature importance and SHAP values. Macro metrics treat undefined class
+scores as zero; undefined individual ratios are omitted. Threshold metrics use
+the predicted class, not a separately selected probability cutoff. W&B logs
+all partition metrics and a validation confusion matrix when available.
+For multiclass SHAP, contributions are saved for each class margin; binary
+XGBoost produces only the class-1 margin. Contributions sum to raw margins,
+not probabilities. For regression, native and SHAP artifacts are unchanged.
 
 ### Available POC Configurations
 

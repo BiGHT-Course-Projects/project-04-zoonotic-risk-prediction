@@ -36,10 +36,37 @@ The generic pipeline currently runs these proof-of-concept components:
 | `split` | `temporal_POC` | Two-way yearly POC split, without validation. |
 | `model` | `xgboost` | Direct `xgboost.XGBRegressor` baseline. |
 | `model` | `xgboost_quantile` | XGBoost quantile regression with configurable quantiles. |
+| `model` | `xgboost_classifier` | XGBoost classification using configured count bins. |
 | `model` | `negative_binomial` | Project `NegativeBinomialRegressor`; see the [model guide](../models/README.md). |
 
 The [configuration guide](../../../configs/README.md) is the source of truth
 for selecting these components, their settings, and runnable commands.
+
+## Monthly risk classification
+
+Run `uv run python scripts/train.py experiment=xgboost_classification` after
+creating the configured monthly Parquet dataset. The baseline converts the
+original target count into the configured classes 0, 1–4, 5–9 and 10+; it
+keeps counts for auditing and never uses the target or class as a feature.
+Select a different bin config or override both thresholds and labels to change
+the task. Every configured class must be represented in training.
+
+Predictions include original counts, true and predicted class IDs and a
+probability for every class. The saved `class_mapping.json` records how IDs map
+to bins. The classifier also saves partition metrics, count/row-fraction
+confusion matrices, native importance and SHAP values. Undefined individual
+class and threshold ratios are omitted from metrics; macro scores use zero for
+undefined classes. Threshold metrics evaluate the predicted class, not an
+optimized probability cutoff. W&B plots validation when available and saves
+metrics for every partition. Probabilities are not automatically calibrated.
+
+For multiclass classifiers, SHAP values and summaries are separate for each
+class's raw margin. Binary XGBoost has one raw margin for class 1, so its SHAP
+artifact contains `class_1` only. SHAP contributions add to the margin rather
+than to predicted probabilities. Set `training.classification_weighting.method`
+to `none`, `balanced`, or `count`; count uses the configured alpha. Weights
+affect fitting, while evaluation uses the original unweighted observations.
+See [configs/README.md](../../../configs/README.md) for weighting details.
 
 ## Data Contract
 

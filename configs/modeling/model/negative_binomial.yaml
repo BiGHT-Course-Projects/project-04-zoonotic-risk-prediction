@@ -2,3 +2,8 @@ _target_: zoonotic_risk_prediction.models.negative_binomial.NegativeBinomialRegr
 
 max_iter: 1000
 optimizer: bfgs
+# 0 disables regularization; positive values apply L1 to feature coefficients.
+regularization_strength: 0.0
+# Feature names to transform before scaling; for monthly data use
+# model.log1p_features=[current_human_count].
+log1p_features: []

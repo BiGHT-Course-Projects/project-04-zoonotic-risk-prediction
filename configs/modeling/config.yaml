@@ -1,5 +1,5 @@
 defaults:
-  - data: yearly_poc
+  - data: monthly
   - split: temporal
   - optional model: null
   - training: default

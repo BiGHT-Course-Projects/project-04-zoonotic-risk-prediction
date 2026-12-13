@@ -100,8 +100,11 @@ configuration, `model.joblib`, `feature_names.json`, `predictions.parquet`, and
 Run a seeded Optuna TPE search for the weighted XGBoost regressor:
 
 ```bash
-uv run python scripts/tune_xgboost.py tuning.n_trials=40
+uv run python scripts/tune_xgboost.py experiment=xgboost_tuning
 ```
+
+This preset runs 100 trials. Override the trial count with, for example,
+`tuning.n_trials=10`. Without a named experiment, the default is 40 trials.
 
 The default monthly subset must exist and contain non-null targets. Override
 `data.input_path` if necessary. The default split trains before 2024, scores
@@ -125,3 +128,28 @@ resolved `config.yaml`. Each invocation starts a new study and refuses to
 overwrite existing result files. The search does not save a final fitted model;
 use the selected parameters in a normal training run before evaluating the
 held-out test set.
+
+### Quantile interval tuning
+
+The same entry point can tune the 5%, 50%, and 95% quantile model:
+
+```bash
+uv run python scripts/tune_xgboost.py experiment=xgboost_quantile_tuning
+```
+
+This preset also runs 100 trials. The model and flag can alternatively be set
+directly with `model=xgboost_quantile tuning.quantile=true`.
+
+`tuning.quantile` defaults to `false`; use it together with the quantile model.
+XGBoost fits `reg:quantileerror`, while Optuna minimizes the balanced 90%
+interval score on validation, giving observed zero and positive rows equal
+group weight by default (`tuning.positive_share=0.5`). Training sample weights
+are separate and remain enabled by default. The objective scores the outer
+interval, not the median. The quantile levels must be 0.05, 0.5 and 0.95.
+
+`best_params.json` reports `best_balanced_interval_score`; `trials.csv` also
+contains overall and group coverage, widths and interval scores, per-quantile
+pinball loss, and crossing rates before endpoint ordering. Interval endpoints
+are ordered for scoring, but crossings are not penalized separately. Weighted
+training targets weighted rather than necessarily ordinary outcome quantiles.
+The search uses the same training/validation split and does not score test rows.

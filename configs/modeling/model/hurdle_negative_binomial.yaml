@@ -1,0 +1,6 @@
+_target_: zoonotic_risk_prediction.models.hurdle_negative_binomial.HurdleNegativeBinomialRegressor
+
+max_iter: 1000
+optimizer: bfgs
+# Logistic regression inverse regularization strength; smaller values penalize more.
+occurrence_c: 1.0

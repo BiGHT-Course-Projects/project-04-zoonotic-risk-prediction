@@ -37,6 +37,7 @@ from zoonotic_risk_prediction.modeling.xgboost_explanations import (
     native_importance,
     prediction_columns,
 )
+from zoonotic_risk_prediction.models.negative_binomial import NegativeBinomialRegressor
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -108,6 +109,8 @@ def _run_training(cfg: DictConfig, run: Run | None = None) -> Path:
     # Hydra constructs the configured model; quantile XGBoost has one output
     # column per quantile, while other regressors return one prediction column.
     model = instantiate(model_config)
+    if isinstance(model, NegativeBinomialRegressor):
+        model.set_feature_names(dataset.feature_names)
     columns = (
         prediction_columns(model) if isinstance(model, XGBRegressor) else ["prediction"]
     )

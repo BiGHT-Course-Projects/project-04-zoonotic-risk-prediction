@@ -10,11 +10,13 @@ from numpy.typing import NDArray
 class Regressor(Protocol):
     """Minimum scikit-learn-style interface required for unweighted training."""
 
-    def fit(self, features: NDArray[np.float64], target: NDArray[np.float64]) -> object:
+    def fit(
+        self, features: NDArray[np.float64], target: NDArray[np.float64], /
+    ) -> object:
         """Fit the model to feature rows and their targets."""
         ...
 
-    def predict(self, features: NDArray[np.float64]) -> NDArray[np.float64]:
+    def predict(self, features: NDArray[np.float64], /) -> NDArray[np.float64]:
         """Return one prediction for every feature row."""
         ...
 

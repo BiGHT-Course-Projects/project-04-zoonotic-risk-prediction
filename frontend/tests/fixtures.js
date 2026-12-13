@@ -71,6 +71,79 @@ const test = base.extend({
         },
       }),
     );
+    await page.route("**/api/predict-location", (route) =>
+      route.fulfill({
+        json: {
+          predicted_cases: 6.5,
+          model: "XGBoost",
+          weighted: true,
+          horizon: 1,
+          forecast_month: "2027-01",
+          clipped_to_zero: false,
+        },
+      }),
+    );
+    await page.route("**/api/forecast-options", (route) =>
+      route.fulfill({
+        json: {
+          observation_months: ["2026-06", "2026-07", "2026-10"],
+          region_ids: ["ITI44", "FR101"],
+          country_regions: { IT: ["ITI44"], FR: ["FR101"] },
+          feature_source: "features-test.parquet",
+          horizon: 1,
+        },
+      }),
+    );
+    await page.route("**/api/predict-forecast", (route) => {
+      const payload = route.request().postDataJSON();
+      return route.fulfill({
+        json: {
+          predicted_cases: 6.75,
+          model: "XGBoost",
+          weighted: true,
+          horizon: 1,
+          forecast_month: payload.observation_month === "2026-06" ? "2026-07" : "2026-08",
+          nuts_id: payload.nuts_id,
+          clipped_to_zero: false,
+          feature_source: "features-test.parquet",
+        },
+      });
+    });
+    await page.route("**/api/forecast-template?*", (route) => {
+      const query = new URL(route.request().url()).searchParams;
+      const country = query.get("country");
+      const month = query.get("observation_month");
+      const region = country === "IT" ? regions[0] : regions[1];
+      return route.fulfill({
+        contentType: "text/csv; charset=utf-8",
+        body: `\ufeffcountry_code,nuts_id,nuts_name,observation_month,forecast_month,history_month,current_human_count,human_count_lag_12\r\n${country},${region.id},${region.name},${month},2026-07,2025-07,,\r\n`,
+      });
+    });
+    await page.route("**/api/predict-country", (route) => {
+      const payload = route.request().postDataJSON();
+      const region = payload.country_code === "IT" ? regions[0] : regions[1];
+      return route.fulfill({
+        json: {
+          scope: "country",
+          country_code: payload.country_code,
+          predicted_cases: 7.25,
+          weighted: true,
+          forecast_month: "2026-07",
+          region_count: 1,
+          regions: [
+            {
+              nuts_id: region.id,
+              nuts_name: region.name,
+              current_human_count: 12,
+              human_count_lag_12: 8,
+              predicted_cases: 7.25,
+              raw_prediction: 7.25,
+              clipped_to_zero: false,
+            },
+          ],
+        },
+      });
+    });
     await page.route("**/assets/map-data.json.gz", (route) =>
       route.fulfill({ json: { regions: mapRegions, countries: mapRegions } }),
     );
@@ -93,7 +166,7 @@ async function completeLocation(page) {
   await page.locator("#location-country").fill("Tanzania");
   await page.locator("#location-region").fill("Dar es Salaam");
   await page.locator("#location-month").fill("2026-12");
-  await page.locator("#location-horizon").selectOption("3");
+  await page.locator("#location-horizon").selectOption("1");
   const values = {
     current_human_count: "12",
     human_count_lag_12: "8",

@@ -8,11 +8,15 @@ repos:
       - id: check-toml
       - id: check-merge-conflict
       - id: check-added-large-files
-        exclude: ^frontend/assets/country-boundaries-01m\.geojson\.gz$
+        exclude: ^frontend/assets/(country-boundaries-01m\.geojson\.gz|tutorial\.mp4)$
       - id: check-added-large-files
         name: check detailed country map asset size
         files: ^frontend/assets/country-boundaries-01m\.geojson\.gz$
         args: [--maxkb=4096]
+      - id: check-added-large-files
+        name: check tutorial video asset size
+        files: ^frontend/assets/tutorial\.mp4$
+        args: [--maxkb=16384]
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.16.8

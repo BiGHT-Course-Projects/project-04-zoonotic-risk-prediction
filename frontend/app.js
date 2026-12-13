@@ -27,26 +27,39 @@ const escapeHTML = (value) =>
 const formatNumber = new Intl.NumberFormat("en-GB");
 // Default focus: central and southern Europe, matching the review view.
 const INITIAL_VIEW = { x: -150, y: -790, w: 610, h: 390 };
-const state = { year: 2025, historical: {}, output: {}, mode: "data", metric: "cases", model: "" };
+const state = {
+  year: null,
+  month: null,
+  periods: [],
+  historical: {},
+  output: {},
+  mode: "prediction",
+  model: "XGBoost",
+  shapScope: "local",
+};
+const periodKey = (period) =>
+  period.month == null
+    ? String(period.year)
+    : `${period.year}-${String(period.month).padStart(2, "0")}`;
+const activePeriodKey = () => periodKey(state);
+const monthFormatter = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" });
+const fullPeriodFormatter = new Intl.DateTimeFormat("en-GB", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const periodLabel = (period = state) =>
+  period.month == null
+    ? String(period.year)
+    : fullPeriodFormatter.format(new Date(Date.UTC(period.year, period.month - 1)));
 const isPrediction = () => state.mode === "prediction";
-const metricValue = (region) =>
-  isPrediction()
-    ? state.metric === "risk"
-      ? region.score
-      : region.output?.predicted_cases
-    : region.count;
+const metricValue = (region) => (isPrediction() ? region.output?.predicted_cases : region.count);
 const mapSvg = $("#raw-boundary-map");
 let mapPointer = null;
 const mapState = { regions: [], selected: null, manualSelection: false, view: { ...INITIAL_VIEW } };
 
 // Prediction values come only from the selected training run.
 // Map values and labels
-function classify(score) {
-  return score < 0.35 ? "low" : score < 0.64 ? "moderate" : "high";
-}
-function levelName(level) {
-  return level.charAt(0).toUpperCase() + level.slice(1);
-}
 function makeSVG(tag, attributes) {
   const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
   Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, String(value)));
@@ -58,52 +71,35 @@ function valueLabel(region) {
   if (!isPrediction()) return `${formatNumber.format(value)} reported human cases`;
   const partition = region.output?.partition;
   const suffix = partition ? ` · ${partition} partition` : "";
-  return state.metric === "risk"
-    ? `${levelName(region.level)} risk · ${value.toFixed(2)}${suffix}`
-    : `${formatNumber.format(value)} expected cases${suffix}`;
+  return `${formatNumber.format(value)} expected cases${suffix}`;
 }
 function updateStatus() {
   const selected = mapState.selected;
   $("#raw-map-status").textContent = selected
-    ? `${selected.name} (${selected.id}) · ${state.year} · ${valueLabel(selected)}`
-    : `${state.year} · ${formatNumber.format(mapState.regions.length)} NUTS3 regions`;
+    ? `${selected.name} (${selected.id}) · ${periodLabel()} · ${valueLabel(selected)}`
+    : `${periodLabel()} · ${formatNumber.format(mapState.regions.length)} NUTS3 regions`;
 }
 // Update colors, mode, automatic selection, and region details
 function refreshMap() {
   const prediction = isPrediction();
   document.body.classList.toggle("prediction-mode", prediction);
   $("#mode-label").textContent = prediction ? "PREDICTION MODE" : "DATA MODE";
+  const currentPeriod = state.periods.find((period) => periodKey(period) === activePeriodKey());
+  $("#mode-chip").disabled = !(currentPeriod?.has_target && currentPeriod?.has_prediction);
+  $("#mode-chip").setAttribute("aria-pressed", String(prediction));
+  $("#mode-chip").setAttribute(
+    "aria-label",
+    prediction ? "Show observed cases" : "Show predictions",
+  );
+
   $("#mode-description").textContent = prediction
-    ? "Model predictions from the selected training run. Train and test partitions are identified in region details."
-    : "Observed targets used in the selected training run.";
+    ? "XGBoost predictions for the selected period. Training, validation and test partitions are identified in region details."
+    : "Observed cases for the selected period.";
   $("#data-caption").textContent =
-    `${state.model} · ${prediction ? "Model predictions" : "Observed targets"} · ${yearPartitionLabel(state.year)}`;
-  $("#prediction-metrics").hidden = !prediction;
-  const yearRows = Object.values(state.output[state.year] || {});
-  for (const [metric, column] of [
-    ["risk", "risk_score"],
-    ["cases", "predicted_cases"],
-  ]) {
-    const button = $(`#metric-${metric}`);
-    button.disabled = !yearRows.some((row) => row[column] != null);
-    button.title = button.disabled ? "Not available in this training run for this year" : "";
-    button.setAttribute("aria-pressed", String(state.metric === metric));
-  }
-  if ($(`#metric-${state.metric}`).disabled)
-    state.metric = !$("#metric-cases").disabled ? "cases" : "risk";
-  for (const metric of ["risk", "cases"])
-    $(`#metric-${metric}`).setAttribute("aria-pressed", String(state.metric === metric));
-  const risk = prediction && state.metric === "risk";
-  const bins = risk
-    ? [
-        ["low", "Low <0.35"],
-        ["moderate", "Moderate 0.35–<0.64"],
-        ["high", "High ≥0.64"],
-        ["missing", "No data"],
-      ]
-    : MapScale.caseBins;
+    `${state.model} · ${prediction ? "Model predictions" : "Observed targets"} · ${periodPartitionLabel(activePeriodKey())}`;
+  const bins = MapScale.caseBins;
   $("#map-legend").innerHTML =
-    `<span class="legend-caption">${risk ? "RISK SCORE" : prediction ? "EXPECTED CASES" : "HUMAN CASES"}</span>` +
+    `<span class="legend-caption">${prediction ? "EXPECTED CASES" : "HUMAN CASES"}</span>` +
     bins
       .map(
         ([level, label]) =>
@@ -111,22 +107,17 @@ function refreshMap() {
       )
       .join("");
   mapState.regions.forEach((region) => {
-    region.count = state.historical[state.year]?.[region.id] ?? null;
-    region.output = state.output[state.year]?.[region.id] ?? null;
-    region.score = prediction ? (region.output?.risk_score ?? null) : null;
-    region.level = risk
-      ? region.score == null
-        ? "missing"
-        : classify(region.score)
-      : MapScale.caseLevel(metricValue(region));
+    region.count = state.historical[activePeriodKey()]?.[region.id] ?? null;
+    region.output = state.output[activePeriodKey()]?.[region.id] ?? null;
+    region.level = MapScale.caseLevel(metricValue(region));
     region.element.dataset.caseLevel = MapScale.caseLevel(metricValue(region));
 
     region.element.setAttribute(
       "aria-label",
-      `${region.name}, ${region.id}, ${state.year}, ${valueLabel(region)}`,
+      `${region.name}, ${region.id}, ${periodLabel()}, ${valueLabel(region)}`,
     );
   });
-  // Follow the year's highest value until the user explicitly chooses a region.
+  // Follow the period's highest value until the user explicitly chooses a region.
   if (!mapState.manualSelection) {
     const metric = (region) => metricValue(region) ?? -Infinity;
     mapState.selected = mapState.regions.reduce(
@@ -144,10 +135,38 @@ function refreshMap() {
   updateStatus();
   renderRegionPanel();
 }
+async function selectPeriod(year, month) {
+  const previous = { year: state.year, month: state.month };
+  $("#year-select").disabled = true;
+  $("#month-select").disabled = true;
+  $("#mode-chip").disabled = true;
+  try {
+    const key = periodKey({ year, month });
+    if (!state.output[key]) {
+      Object.assign(state, await loadTrainingRun(state.runId, { year, month }));
+    }
+    state.year = year;
+    state.month = month;
+    updateYearOptions();
+    refreshMap();
+  } catch (error) {
+    Object.assign(state, previous);
+    updateYearOptions();
+    refreshMap();
+    $("#raw-map-status").textContent = error.message;
+  }
+}
 $("#year-select").addEventListener("change", (event) => {
-  const [year, mode] = event.target.value.split(":");
-  state.year = Number(year);
-  state.mode = mode;
+  const year = Number(event.target.value);
+  const periods = state.periods.filter((period) => period.year === year);
+  const selected = periods.find((period) => period.month === state.month) || periods.at(-1);
+  if (selected) selectPeriod(year, selected.month ?? null);
+});
+$("#month-select").addEventListener("change", (event) => {
+  selectPeriod(state.year, Number(event.target.value));
+});
+$("#mode-chip").addEventListener("click", () => {
+  state.mode = isPrediction() ? "data" : "prediction";
   refreshMap();
 });
 
@@ -158,82 +177,46 @@ function partitionLabel(partition) {
     "Unspecified"
   );
 }
-function yearPartitionLabel(year) {
-  const partitions = [
-    ...new Set(
-      Object.values(state.output[year] || {})
-        .map((row) => row.partition)
-        .filter(Boolean),
-    ),
-  ];
-  return partitions.length ? partitions.map(partitionLabel).join(" / ") : "Unspecified partition";
+function periodPartitionLabel(key) {
+  const period = state.periods.find((item) => periodKey(item) === key);
+  return partitionLabel(period?.partition);
 }
 function updateYearOptions() {
-  const years = [...new Set([...Object.keys(state.historical), ...Object.keys(state.output)])]
-    .map(Number)
-    .sort((a, b) => a - b);
-  const options = [];
-  for (const year of years) {
-    const partition = yearPartitionLabel(year);
-    if (Object.keys(state.historical[year] || {}).length)
-      options.push({
-        value: `${year}:data`,
-        year,
-        mode: "data",
-        label: `${year} – Data (${partition})`,
-      });
-    if (
-      Object.values(state.output[year] || {}).some(
-        (row) => row.risk_score != null || row.predicted_cases != null,
-      )
-    )
-      options.push({
-        value: `${year}:prediction`,
-        year,
-        mode: "prediction",
-        label: `${year} – Prediction (${partition})`,
-      });
-  }
-  let selected = options.find((option) => option.year === state.year && option.mode === state.mode);
-  selected ??= options.filter((option) => option.mode === "data").at(-1) || options.at(-1);
+  const periods = [...state.periods].sort(
+    (a, b) => a.year - b.year || (a.month || 0) - (b.month || 0),
+  );
+  const selected =
+    periods.find((period) => periodKey(period) === activePeriodKey()) || periods.at(-1);
   if (selected) {
     state.year = selected.year;
-    state.mode = selected.mode;
+    state.month = selected.month ?? null;
+    if (state.mode === "prediction" && !selected.has_prediction) state.mode = "data";
+    if (state.mode === "data" && !selected.has_target) state.mode = "prediction";
   }
-  $("#year-select").innerHTML = options.length
-    ? options
-        .map((option) => `<option value="${option.value}">${escapeHTML(option.label)}</option>`)
-        .join("")
+  const years = [...new Set(periods.map((period) => period.year))];
+  $("#year-select").innerHTML = years.length
+    ? years.map((year) => `<option value="${year}">${year}</option>`).join("")
     : "<option>No available years</option>";
-  $("#year-select").value = selected?.value || "";
-  $("#year-select").disabled = !options.length;
+  $("#year-select").value = selected ? String(selected.year) : "";
+  $("#year-select").disabled = !selected;
+  const months = periods.filter((period) => period.year === state.year && period.month != null);
+  $("#month-control").hidden = !months.length;
+  $("#month-select").innerHTML = months
+    .map(
+      ({ month }) =>
+        `<option value="${month}">${monthFormatter.format(new Date(Date.UTC(2000, month - 1)))}</option>`,
+    )
+    .join("");
+  $("#month-select").value = state.month == null ? "" : String(state.month);
+  $("#month-select").disabled = !months.length;
 }
+
 async function selectTrainingRun(id) {
-  const data = await loadTrainingRun(id);
-  Object.assign(state, data);
-  $("#model-label").textContent = `Model: ${data.model}`;
+  Object.assign(state, await loadTrainingRun(id));
+  $("#model-label").textContent = "XGBoost";
+  state.model = "XGBoost";
   updateYearOptions();
 }
-$("#run-select").addEventListener("change", async (event) => {
-  const select = event.target;
-  const previous = select.dataset.loaded;
-  select.disabled = true;
-  try {
-    await selectTrainingRun(select.value);
-    select.dataset.loaded = select.value;
-    refreshMap();
-  } catch (error) {
-    if (previous) select.value = previous;
-    $("#raw-map-status").textContent = error.message;
-  } finally {
-    select.disabled = false;
-  }
-});
-for (const metric of ["risk", "cases"])
-  $(`#metric-${metric}`).addEventListener("click", () => {
-    state.metric = metric;
-    refreshMap();
-  });
 
 // Map navigation
 function applyMapView() {
@@ -263,6 +246,137 @@ function zoomMap(factor, point) {
 }
 
 // Right-hand region details
+function predictionIntervalDetails(output) {
+  const interval = state.predictionInterval;
+  const lower = output?.prediction_lower;
+  const upper = output?.prediction_upper;
+  const available =
+    interval &&
+    output?.interval_status === "available" &&
+    Number.isFinite(lower) &&
+    Number.isFinite(upper) &&
+    lower <= upper;
+  const heading = interval
+    ? `${Math.round(interval.level * 100)}% prediction interval`
+    : "Prediction interval";
+  let detail = "No matching quantile predictions for this region and period.";
+  if (output?.interval_status === "crossed")
+    detail = "Unavailable: the model's lower quantile exceeds its upper quantile.";
+  if (available) detail = "5th–95th percentiles · separate unweighted quantile model.";
+  if (available && state.weighted) detail += " These are not bounds around the weighted estimate.";
+  return {
+    heading,
+    range: available
+      ? `${formatNumber.format(lower)}–${formatNumber.format(upper)} cases`
+      : "Not available",
+    detail: `${detail}${available && output.interval_clipped ? " Bounds floored at zero for display." : ""}`,
+  };
+}
+
+function renderPredictionInterval(output) {
+  const { heading, range, detail } = predictionIntervalDetails(output);
+  return `<section class="region-interval" aria-label="Prediction interval">
+    <span>${heading}</span>
+    <strong>${range}</strong>
+    <small class="interval-source">Separate quantile model</small>
+    <details class="interval-info">
+      <summary aria-label="About the prediction interval" title="About the prediction interval"><span aria-hidden="true">i</span></summary>
+      <div class="interval-explanation">
+        <p><b>What does the range mean?</b> The lower and upper bounds are the quantile model's estimated 5th and 95th percentiles for the case count in this region and month. Together they form a nominal 90% prediction interval.</p>
+        <p><b>How should it be interpreted?</b> For a well-calibrated model, about 90% of observed counts would fall inside their intervals across comparable forecasts. An individual count can fall outside. The 90% label is a target coverage level, not a guarantee.</p>
+        <p><b>Is this a confidence interval?</b> A prediction interval describes uncertainty in a case count. A confidence interval for the mean describes uncertainty in an estimated average; these are different quantities.</p>
+        <p><b>Current limitation.</b> The case estimate above and this range come from separate models: ${state.weighted ? "a weighted XGBoost point model and an unweighted quantile model" : "an XGBoost point model and an unweighted quantile model"}. Their region, dates and dataset split match, but their training objectives differ${state.weighted ? " and their training weights differ" : ""}. This range is not validated uncertainty for the point estimate above, which may lie outside it.</p>
+        <p><b>Display rules.</b> Negative bounds are displayed as zero. Missing, non-finite, mismatched or crossed bounds are shown as unavailable; they are never reordered to manufacture an interval.</p>
+        <p class="interval-current-status">${detail}</p>
+      </div>
+    </details>
+  </section>`;
+}
+
+function renderTooltipInterval(output) {
+  if (!isPrediction()) return "";
+  const { heading, range, detail } = predictionIntervalDetails(output);
+  return `<div class="tooltip-interval"><span>${heading}</span><strong>${range}</strong><small>${detail}</small></div>`;
+}
+
+const SHAP_LABELS = {
+  current_human_count: "Current human cases",
+  human_count_lag_12: "Cases in forecast month last year",
+  t2m: "Temperature",
+  d2m: "Dew-point temperature",
+  tp: "Precipitation",
+  swvl1: "Soil moisture · layer 1",
+  swvl2: "Soil moisture · layer 2",
+  si10: "Wind speed",
+  e: "Evaporation",
+  ro: "Runoff",
+  tcc: "Cloud cover",
+  sp: "Surface pressure",
+  population_density: "Population density",
+  gdp_per_capita: "GDP per capita",
+  population_less_15y: "Population under 15",
+  population_15_64y: "Population aged 15–64",
+  population_over_65y: "Population over 65",
+  urban_rural_classification: "Urban/rural classification",
+};
+const formatShap = new Intl.NumberFormat("en-GB", { maximumSignificantDigits: 4 });
+const shapValueLabel = (value) =>
+  value === 0 ? "0" : Math.abs(value) < 0.001 ? value.toExponential(2) : formatShap.format(value);
+function shapFeatureLabel(name) {
+  if (SHAP_LABELS[name]) return SHAP_LABELS[name];
+  return name
+    .replace(/_observed_present_lag1$/, " · observed presence")
+    .replace(/_observation_record_count_lag1$/, " · observation records")
+    .replaceAll("_", " ");
+}
+function renderShap(output) {
+  const global = state.shapScope === "test";
+  const values = global ? state.shapGlobal : output?.shap_top5;
+  const available =
+    (global || output?.shap_status === "available") && Array.isArray(values) && values.length;
+  const top = available
+    ? values
+        .filter(
+          (row) =>
+            Number.isFinite(row.absolute_value) &&
+            row.absolute_value >= 0 &&
+            (global || Number.isFinite(row.value)),
+        )
+        .sort((a, b) => b.absolute_value - a.absolute_value)
+        .slice(0, 5)
+    : [];
+  const maximum = top[0]?.absolute_value || 1;
+  return `<section class="region-shap" aria-labelledby="region-shap-title">
+    <h3 id="region-shap-title">Top 5 SHAP features</h3>
+    <label class="shap-scope-label" for="shap-scope">Explain</label>
+    <select id="shap-scope"><option value="local"${!global ? " selected" : ""}>This prediction</option><option value="test"${global ? " selected" : ""}>Overall test set</option></select>
+    <p class="shap-caption">${global ? "Mean absolute SHAP across test predictions" : "Signed SHAP · ranked by absolute magnitude"} · ${state.weighted ? "weighted XGBoost" : "XGBoost"}</p>
+    ${!global && top.length ? `<div class="shap-direction-key"><span class="shap-positive">+ Raises estimate</span><span class="shap-negative">− Lowers estimate</span></div>` : ""}
+    ${
+      top.length
+        ? `<ol class="shap-list">${top
+            .map(
+              (
+                row,
+              ) => `<li class="${global ? "" : row.value < 0 ? "shap-negative" : row.value > 0 ? "shap-positive" : "shap-neutral"}">
+      <div class="shap-row"><span title="${escapeHTML(row.feature)}">${escapeHTML(shapFeatureLabel(row.feature))}</span><strong>${!global && row.value > 0 ? "+" : ""}${shapValueLabel(global ? row.absolute_value : row.value)}</strong></div>
+      <span class="shap-track" aria-hidden="true"><span style="width:${(100 * row.absolute_value) / maximum}%"></span></span>
+    </li>`,
+            )
+            .join("")}</ol>`
+        : `<p class="shap-empty">No matching saved SHAP values are available for ${global ? "the test set" : "this prediction"}.</p>`
+    }
+    <small>SHAP (Shapley Additive Explanations) estimates how much each feature contributes to the model's predictions. ${global ? "This view averages absolute contributions across test predictions, so its values have no direction." : "Positive values add to the model's baseline; negative values subtract from it. The five strongest contributions are shown, so a region may have only positive or only negative values in its top five."} Bar lengths are relative to the largest magnitude in this chart. These values explain model behavior; they do not establish cause and effect.<br><br>The model can be wrong and may miss important factors. Response measures should consider broader evidence, local conditions and expert judgment, and should not target only the five features shown here.</small>
+  </section>`;
+}
+
+$("#region-panel-content").addEventListener("change", (event) => {
+  if (event.target.id !== "shap-scope") return;
+  state.shapScope = event.target.value === "test" ? "test" : "local";
+  renderRegionPanel();
+  $("#shap-scope").focus();
+});
+
 function renderRegionPanel() {
   const region = mapState.selected;
   const panel = $("#region-panel");
@@ -280,7 +394,7 @@ function renderRegionPanel() {
   const ranking =
     rank == null
       ? '<div class="region-rank missing"><span>Unranked · No data</span></div>'
-      : `<div class="region-rank ${region.level}"><strong>${formatNumber.format(rank)} <span>/ ${formatNumber.format(rankedRegions.length)}</span></strong><small>${prediction ? (state.metric === "risk" ? "Highest risk" : "Highest expected cases") : "Highest reported cases"} · ${state.year}</small></div>`;
+      : `<div class="region-rank ${region.level}"><strong>${formatNumber.format(rank)} <span>/ ${formatNumber.format(rankedRegions.length)}</span></strong><small>${prediction ? "Highest expected cases" : "Highest reported cases"} · ${periodLabel()}</small></div>`;
   const count = prediction ? (region.output?.predicted_cases ?? null) : region.count;
   const caseCount = count == null ? "No data" : formatNumber.format(count);
   const features = REGION_FEATURES.map((feature) => {
@@ -290,10 +404,12 @@ function renderRegionPanel() {
   }).join("");
   $("#region-panel-content").innerHTML = `
     <h2 id="region-panel-title">${escapeHTML(region.name)}</h2>
-    <p class="region-panel-meta">${escapeHTML(region.id)} · ${escapeHTML(region.countryName)} · ${state.year} · ${escapeHTML(partitionLabel(region.output?.partition))}</p>
+    <p class="region-panel-meta">${escapeHTML(region.id)} · ${escapeHTML(region.countryName)} · ${periodLabel()} · ${escapeHTML(partitionLabel(region.output?.partition))}</p>
     ${ranking}
-    <div class="region-case-count"><span>${prediction ? "Predicted human cases" : "Reported human cases"}</span><strong>${caseCount}</strong><small>${prediction ? (count == null ? "No predicted count for this region and year" : `Model estimate · ${escapeHTML(region.output?.partition || "prediction")} partition`) : region.count == null ? "No reported count for this region and year" : "Observed training target · annual count"}</small></div>
-    ${prediction && state.metric === "risk" ? `<div class="region-prediction"><span>Predicted risk</span><strong>${escapeHTML(valueLabel(region))}</strong></div>` : ""}
+    <div class="region-case-count"><span>${prediction ? "Predicted human cases" : "Reported human cases"}</span><strong>${caseCount}</strong><small>${prediction ? (count == null ? "No predicted count for this region and period" : `${state.weighted ? "Weighted XGBoost" : "XGBoost"} · ${escapeHTML(region.output?.partition || "prediction")} partition`) : region.count == null ? "No reported count for this region and period" : state.month == null ? "Observed target · annual count" : "Observed target · monthly count"}</small>
+      ${prediction ? renderPredictionInterval(region.output) : ""}
+    </div>
+    ${prediction ? renderShap(region.output) : ""}
     ${features ? `<div class="region-features-heading">REGION FEATURES</div><dl class="region-features">${features}</dl>` : ""}`;
 }
 function resetRegionSelection() {
@@ -460,11 +576,17 @@ mapSvg.addEventListener("pointermove", (event) => {
     tooltip.hidden = true;
     return;
   }
-  tooltip.innerHTML = `<strong>${escapeHTML(region.name)}</strong><small>${escapeHTML(region.id)} · ${escapeHTML(region.countryName)} · ${state.year}</small><div class="tooltip-level">${escapeHTML(valueLabel(region))}</div>`;
+  tooltip.innerHTML = `<strong>${escapeHTML(region.name)}</strong><small>${escapeHTML(region.id)} · ${escapeHTML(region.countryName)} · ${periodLabel()}</small><div class="tooltip-level">${escapeHTML(valueLabel(region))}</div>${renderTooltipInterval(region.output)}`;
   tooltip.hidden = false;
   const bounds = $(".raw-map-viewport").getBoundingClientRect();
-  tooltip.style.left = `${Math.max(8, Math.min(bounds.width - 200, event.clientX - bounds.left + 14))}px`;
-  tooltip.style.top = `${Math.max(8, Math.min(bounds.height - 110, event.clientY - bounds.top - 95))}px`;
+  const x = event.clientX - bounds.left;
+  const y = event.clientY - bounds.top;
+  const width = tooltip.offsetWidth;
+  const height = tooltip.offsetHeight;
+  const left = x + 14 + width <= bounds.width - 8 ? x + 14 : x - width - 14;
+  const top = y - height - 14 >= 8 ? y - height - 14 : y + 14;
+  tooltip.style.left = `${Math.max(8, Math.min(bounds.width - width - 8, left))}px`;
+  tooltip.style.top = `${Math.max(8, Math.min(bounds.height - height - 8, top))}px`;
 });
 mapSvg.addEventListener("pointerup", (event) => {
   if (mapPointer && !mapPointer.moved && mapPointer.region) selectRegion(mapPointer.region);
@@ -510,16 +632,11 @@ async function loadMap() {
   const loading = $("#raw-map-loading");
   const status = $("#raw-map-status");
   try {
-    await showLoading(5, "Finding available training runs…");
+    await showLoading(5, "Loading XGBoost predictions…");
     const { runs } = await fetchTrainingJSON("/api/runs");
-    if (!runs.length) throw new Error("No training runs found in outputs/train.");
-    $("#run-select").innerHTML = runs
-      .map((id) => `<option value="${escapeHTML(id)}">${escapeHTML(id)}</option>`)
-      .join("");
-    await showLoading(15, "Reading model predictions…");
+    if (!runs.length) throw new Error("The XGBoost prediction output is not available.");
+    await showLoading(15, "Reading monthly predictions…");
     await selectTrainingRun(runs[0]);
-    $("#run-select").disabled = false;
-    $("#run-select").dataset.loaded = runs[0];
     await showLoading(30, "Loading region names…");
     const regionData = await loadMapMetadata();
     const metadata = new Map(regionData.regions.map((region) => [region.id, region]));
@@ -557,7 +674,6 @@ async function loadMap() {
         element,
         name: region?.name || feature.properties.NUTS_NAME || id,
         countryName: region?.countryName || feature.properties.CNTR_CODE || "",
-        score: null,
         level: null,
       });
     }

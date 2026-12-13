@@ -1,7 +1,7 @@
 "use strict";
 
-// Case entries are tab-local drafts. This prototype never submits surveillance
-// data or runs inference; the monthly public-data feed is a future integration.
+// Drafts stay in this tab. Forecast requests send case counts to the local server,
+// which combines them with the selected region's saved public features.
 (() => {
   const byId = (id) => document.getElementById(id);
   const map = byId("forecast-map");
@@ -9,12 +9,24 @@
   const monthPicker = byId("forecast-month");
   const horizonPicker = byId("forecast-horizon");
   const form = byId("forecast-form");
+  const submit = byId("forecast-submit");
+  const countryForm = byId("forecast-country-form");
+  const countrySubmit = byId("forecast-country-submit");
+  const csvInput = byId("forecast-csv-file");
+  const templateButton = byId("forecast-template-download");
+  const formatCases = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 3 });
   const initialView = { x: -150, y: -790, w: 610, h: 390 };
   const drafts = new Map();
   const selections = { country: "", region: "" };
+  const regionCountries = new Map();
+  const regionNames = new Map();
   let metadata;
+  let options;
+  let pendingRequest;
+  let pendingTemplate;
+  let requestVersion = 0;
   let loading = false;
-  let scope = "country";
+  let scope = "region";
   let activeMonth = "";
   let areas = [];
   let selected;
@@ -36,10 +48,123 @@
       ? count
       : null;
   };
-  const reportedCount = (draft) => caseCount(draft?.current_human_count);
-  const isComplete = (draft) =>
-    reportedCount(draft) != null && caseCount(draft?.histories?.[horizonPicker.value]) != null;
-  const predictionFor = (id) => drafts.get(draftKey(id))?.predictions?.[horizonPicker.value];
+  const regionalDraft = (id) => drafts.get(`region:${activeMonth}:${id}`);
+  const isRegionComplete = (draft) =>
+    caseCount(draft?.current_human_count) != null &&
+    caseCount(draft?.histories?.[horizonPicker.value]) != null;
+
+  function countryState(id) {
+    const ids = options?.country_regions?.[id] ?? [];
+    const country = drafts.get(`country:${activeMonth}:${id}`);
+    let known = 0;
+    let total = 0;
+    const regions = [];
+    let inputsComplete = ids.length > 0;
+    for (const nutsId of ids) {
+      const draft = regionalDraft(nutsId);
+      const count = caseCount(draft?.current_human_count);
+      if (count != null) {
+        known++;
+        total += count;
+      }
+      inputsComplete &&= isRegionComplete(draft);
+      const prediction = draft?.predictions?.[horizonPicker.value];
+      if (prediction && isRegionComplete(draft))
+        regions.push({
+          nuts_id: nutsId,
+          nuts_name: regionNames.get(nutsId) || nutsId,
+          current_human_count: count,
+          human_count_lag_12: caseCount(draft.histories[horizonPicker.value]),
+          predicted_cases: prediction.cases,
+          clipped_to_zero: prediction.clipped,
+        });
+    }
+    const pending = Boolean(country?.pendingCsv);
+    const first = regionalDraft(ids[0])?.predictions?.[horizonPicker.value];
+    return {
+      known: pending ? 0 : known,
+      count: ids.length,
+      total: pending || known === 0 ? null : total,
+      countsComplete: !pending && ids.length > 0 && known === ids.length,
+      inputsComplete: !pending && inputsComplete,
+      prediction:
+        !pending && inputsComplete && regions.length === ids.length
+          ? {
+              cases: regions.reduce((sum, row) => sum + row.predicted_cases, 0),
+              regions,
+              target: first.target,
+              forecastMonth: first.forecastMonth,
+              weighted: first.weighted,
+              clipped: regions.some((row) => row.clipped_to_zero),
+            }
+          : undefined,
+    };
+  }
+
+  const reportedCount = (id) =>
+    scope === "country"
+      ? countryState(id).total
+      : caseCount(regionalDraft(id)?.current_human_count);
+  const isComplete = (id) =>
+    scope === "country" ? countryState(id).inputsComplete : isRegionComplete(regionalDraft(id));
+  const predictionFor = (id) =>
+    scope === "country"
+      ? countryState(id).prediction
+      : regionalDraft(id)?.predictions?.[horizonPicker.value];
+
+  function markRegionalEdit(id) {
+    const country = regionCountries.get(id);
+    if (!country) return;
+    const key = `country:${activeMonth}:${country}`;
+    const previous = drafts.get(key);
+    drafts.set(key, {
+      ...previous,
+      pendingCsv: false,
+      regionalEdits: true,
+      csvFile: previous?.pendingCsv ? undefined : previous?.csvFile,
+      predictions: {},
+    });
+  }
+
+  function renderReportedTotal() {
+    const country = scope === "country" ? selected?.id : regionCountries.get(selected?.id);
+    const box = byId("forecast-reported-total");
+    box.hidden = !country || !activeMonth;
+    if (box.hidden) return;
+    const state = countryState(country);
+    const name = metadata?.countries.find((area) => area.id === country)?.name || country;
+    byId("forecast-reported-country").textContent = `${name} · reported total`;
+    byId("forecast-reported-cases").textContent =
+      state.total == null ? "No data" : formatCases.format(state.total);
+    byId("forecast-reported-coverage").textContent =
+      `${state.known} / ${state.count} NUTS3 counts entered${state.countsComplete ? " · complete total" : " · partial total; country color unavailable"}`;
+  }
+
+  function cancelPrediction() {
+    requestVersion++;
+    pendingRequest?.abort();
+    pendingRequest = undefined;
+    byId("forecast-error").hidden = true;
+  }
+
+  function unavailableReason() {
+    if (horizonPicker.value !== "1") return "The saved model supports one month ahead.";
+    if (!activeMonth) return "Select an observation month above to enter data.";
+    if (!options?.observation_months.includes(activeMonth))
+      return "Saved public features are unavailable for this observation month. Choose a month in the available range.";
+    if (!selected) return `Select a ${areaType()} to forecast.`;
+    if (scope === "country") {
+      const regions = options.country_regions?.[selected.id];
+      if (!regions?.length) return "No NUTS3 reference regions are available for this country.";
+      const missing = regions.filter((id) => !options.region_ids.includes(id));
+      if (missing.length)
+        return `Saved public features are missing for ${missing.length} NUTS3 regions. A complete country forecast is unavailable.`;
+      return "";
+    }
+    if (!options.region_ids.includes(selected.id))
+      return "Saved public features are unavailable for this region. Select another NUTS3 region.";
+    return "";
+  }
 
   function updateHistoryPeriod() {
     const periods = ForecastPeriods.from(activeMonth, horizonPicker.value);
@@ -50,34 +175,94 @@
 
   function renderResult() {
     const prediction = selected && activeMonth ? predictionFor(selected.id) : undefined;
+    const unavailable = unavailableReason();
+    const country = scope === "country" && selected ? countryState(selected.id) : undefined;
+    const countryDraft = drafts.get(draftKey(selected?.id));
+    submit.disabled = Boolean(unavailable || pendingRequest);
+    countrySubmit.disabled = Boolean(
+      unavailable ||
+      pendingRequest ||
+      !(countryDraft?.pendingCsv ? countryDraft.csvFile : country?.inputsComplete),
+    );
+    countrySubmit.setAttribute("aria-busy", String(Boolean(pendingRequest)));
+    byId("forecast-country-submit-label").textContent = pendingRequest
+      ? "Predicting…"
+      : "Predict whole country";
+    templateButton.disabled = Boolean(unavailable || pendingTemplate);
+    templateButton.textContent = pendingTemplate ? "Preparing CSV…" : "Download blank CSV";
+    submit.setAttribute("aria-busy", String(Boolean(pendingRequest)));
+    byId("forecast-submit-label").textContent = pendingRequest ? "Predicting…" : "Predict cases";
     byId("forecast-result").hidden = !prediction;
-    byId("forecast-form-hint").textContent = !activeMonth
-      ? "Select an observation month above to enter data."
-      : selected
-        ? `Changes apply only to ${selected.name} for ${monthLabel()}. Use completed monthly totals.`
-        : "Select an area, then complete all case-data fields for this month.";
-    if (prediction) {
-      byId("forecast-result-cases").textContent = prediction.cases;
-      byId("forecast-result-period").textContent = `${selected.name} · ${prediction.target}`;
-      byId("forecast-form-hint").textContent =
-        "Forecast preview saved for this area and period. Editing its inputs clears the preview.";
+    byId("forecast-country-results").hidden = !prediction?.regions;
+    byId("forecast-form-hint").textContent =
+      unavailable ||
+      `Changes apply only to ${selected.name} for ${monthLabel()}. Use completed monthly totals.`;
+    if (scope === "country" && !unavailable) {
+      const draft = drafts.get(draftKey(selected.id));
+      const periods = ForecastPeriods.from(activeMonth, horizonPicker.value);
+      byId("forecast-form-hint").textContent = country.inputsComplete
+        ? `All ${country.count} regional case histories are complete. Predict whole country to recalculate using the current NUTS3 entries.`
+        : `Fill all ${options.country_regions[selected.id].length} regional rows: current cases for ${periods.origin}, historical cases for ${periods.history}. Upload a completed CSV or finish the individual NUTS3 entries.`;
+      byId("forecast-csv-file-note").textContent = draft?.regionalEdits
+        ? "Using current NUTS3 entries · regional edits replace the imported counts"
+        : draft?.csvFile
+          ? `Selected: ${draft.csvFile.name}`
+          : "No file selected · maximum 1 MB";
+      csvInput.required = !draft?.csvFile && !country.inputsComplete;
     }
+    if (prediction) {
+      byId("forecast-result-label").textContent = prediction.regions
+        ? "Total predicted human cases"
+        : "Predicted human cases";
+      byId("forecast-result-cases").textContent = formatCases.format(prediction.cases);
+      byId("forecast-result-period").textContent = `${selected.name} · ${prediction.target}`;
+      byId("forecast-result-note").textContent =
+        `${prediction.weighted ? "Weighted XGBoost" : "XGBoost"} · saved public features for ${monthLabel()}.${prediction.regions ? ` Sum of ${prediction.regions.length} regional estimates.` : ""}${prediction.clipped ? (prediction.regions ? " Negative regional estimates displayed as zero before summing." : " Negative estimate displayed as zero.") : ""}`;
+      byId("forecast-form-hint").textContent =
+        "Prediction calculated for this area and period. Editing its inputs clears the result.";
+      if (prediction.regions) {
+        byId("forecast-country-results-title").textContent =
+          `${prediction.regions.length} regional predictions`;
+        const body = byId("forecast-country-results-body");
+        body.replaceChildren();
+        for (const row of prediction.regions) {
+          const tr = document.createElement("tr");
+          for (const value of [
+            row.nuts_id,
+            row.nuts_name,
+            formatCases.format(row.predicted_cases),
+          ]) {
+            const td = document.createElement("td");
+            td.textContent = value;
+            tr.append(td);
+          }
+          body.append(tr);
+        }
+      }
+    }
+    renderReportedTotal();
   }
 
   function updateAreaStyles() {
     const period = monthLabel();
     for (const area of areas) {
       const active = area.id === selected?.id;
-      const count = reportedCount(drafts.get(draftKey(area.id)));
+      const count = reportedCount(area.id);
+      const country = scope === "country" ? countryState(area.id) : null;
       const prediction = predictionFor(area.id);
       area.element.classList.toggle("is-selected", active);
       area.element.classList.toggle("is-predicted", Boolean(prediction));
       area.element.dataset.forecastStatus = prediction ? "predicted" : "not-predicted";
-      area.element.dataset.caseLevel = MapScale.caseLevel(count);
+      area.element.dataset.caseLevel = MapScale.caseLevel(
+        country && !country.countsComplete ? null : count,
+        scope === "country" ? MapScale.countryCaseBins : MapScale.caseBins,
+      );
       const valueLabel =
-        (count == null ? "No data" : `${count} reported cases`) +
+        (count == null
+          ? "No data"
+          : `${count} reported cases${country && !country.countsComplete ? ` · partial total (${country.known}/${country.count} NUTS3)` : ""}`) +
         (prediction
-          ? ` · Forecast preview saved · ${prediction.cases} predicted cases (demo)`
+          ? ` · Prediction calculated · ${formatCases.format(prediction.cases)} predicted cases`
           : "");
       area.element.querySelector("title").textContent =
         `${area.name}${period ? ` · ${period}` : ""} · ${valueLabel}`;
@@ -88,11 +273,11 @@
         active || (!selected && area === areas[0]) ? "0" : "-1",
       );
     }
-    const completed = areas.filter((area) => isComplete(drafts.get(draftKey(area.id)))).length;
+    const completed = areas.filter((area) => isComplete(area.id)).length;
     byId("forecast-map-status").textContent = !activeMonth
       ? "Select an observation month to view or add data."
       : selected
-        ? `${selected.name} · ${monthLabel()} · ${predictionFor(selected.id) ? "Forecast preview saved" : isComplete(drafts.get(draftKey(selected.id))) ? "Case data complete" : "Case data required"}`
+        ? `${selected.name} · ${monthLabel()} · ${predictionFor(selected.id) ? "Prediction calculated" : isComplete(selected.id) ? "Case data complete" : "Case data required"}`
         : `${areas.length} ${scope === "country" ? "countries" : "NUTS3 regions"} available · Select an area`;
     byId("forecast-entry-count").textContent =
       `${completed} ${completed === 1 ? "area" : "areas"} completed${activeMonth ? ` · ${monthLabel()}` : ""}`;
@@ -106,14 +291,22 @@
   }
 
   function selectArea(id) {
+    cancelPrediction();
+    pendingTemplate?.abort();
+    pendingTemplate = undefined;
     selected = areas.find((area) => area.id === id);
     selections[scope] = selected?.id ?? "";
     picker.value = selected?.id ?? "";
-    byId("forecast-fields").disabled = !selected || !activeMonth;
+    const countryMode = scope === "country";
+    form.hidden = countryMode;
+    countryForm.hidden = !countryMode;
+    byId("forecast-fields").disabled = countryMode || !selected || !activeMonth;
+    byId("forecast-country-fields").disabled = !countryMode || !selected || !activeMonth;
+    csvInput.value = "";
     byId("forecast-area-title").textContent = selected?.name ?? `Select a ${areaType()}`;
     byId("forecast-area-description").textContent = selected
       ? scope === "country"
-        ? "Whole-country case totals"
+        ? `${options?.country_regions?.[selected.id]?.length ?? 0} NUTS3 regions · upload regional case counts`
         : `${selected.id} · ${selected.countryName}`
       : "Click on the map or choose an area from the list above.";
     setFormValues(selected ? drafts.get(draftKey(selected.id)) : undefined);
@@ -125,6 +318,7 @@
 
   function saveDraft() {
     if (!selected || !activeMonth) return;
+    cancelPrediction();
     const previous = drafts.get(draftKey(selected.id));
     const current = form.elements.current_human_count.value;
     const history = form.elements.human_count_lag_12.value;
@@ -141,6 +335,11 @@
       predictions,
     };
     drafts.set(draftKey(selected.id), values);
+    if (
+      current !== previous?.current_human_count ||
+      history !== previous?.histories?.[horizonPicker.value]
+    )
+      markRegionalEdit(selected.id);
     updateHistoryPeriod();
     renderResult();
     updateAreaStyles();
@@ -153,6 +352,7 @@
   }
 
   function renderMap() {
+    renderLegend();
     areas = availableAreas().sort((a, b) => a.name.localeCompare(b.name));
     if (!areas.length) throw new Error("No area boundaries are available.");
     const fragment = document.createDocumentFragment();
@@ -200,12 +400,23 @@
     byId("forecast-map-message-text").textContent = "Loading available areas…";
     byId("forecast-map-retry").hidden = true;
     try {
-      const [names, boundaries, countries] = await Promise.all([
+      const [names, boundaries, countries, forecastOptions] = await Promise.all([
         loadMapMetadata(),
         loadMapBoundaries(),
         loadCountryBoundaries(),
+        fetchTrainingJSON("/api/forecast-options"),
       ]);
-      const regionNames = new Map(names.regions.map((region) => [region.id, region]));
+      options = forecastOptions;
+      regionCountries.clear();
+      for (const [country, ids] of Object.entries(options.country_regions ?? {}))
+        for (const id of ids) regionCountries.set(id, country);
+      const months = options.observation_months;
+      if (!months.length) throw new Error("No saved forecast features are available.");
+      monthPicker.min = months[0];
+      monthPicker.max = months.at(-1);
+      byId("forecast-data-note").textContent =
+        `Uses saved public features for the selected month. Available observations: ${ForecastPeriods.from(months[0], 1).origin}–${ForecastPeriods.from(months.at(-1), 1).origin}. Monthly API refresh is not connected.`;
+      const metadataNames = new Map(names.regions.map((region) => [region.id, region]));
       const regions = [];
       for (const [index, feature] of boundaries.features.entries()) {
         if (index % 50 === 0) {
@@ -217,7 +428,7 @@
         const id = properties.NUTS_ID;
         const path = MapGeometry.path(feature.geometry);
         if (!id || !path) continue;
-        const name = regionNames.get(id);
+        const name = metadataNames.get(id);
         regions.push({
           id,
           name: name?.name || properties.NAME_LATN || properties.NUTS_NAME || id,
@@ -233,6 +444,8 @@
           path: MapGeometry.path(feature.geometry),
         })),
       };
+      regionNames.clear();
+      for (const region of regions) regionNames.set(region.id, region.name);
       renderMap();
       byId("forecast-map-message").hidden = true;
     } catch (error) {
@@ -356,36 +569,266 @@
   horizonPicker.addEventListener("change", () => selectArea(selected?.id));
   form.addEventListener("reset", (event) => {
     event.preventDefault();
-    if (selected && activeMonth) drafts.delete(draftKey(selected.id));
+    cancelPrediction();
+    if (selected && activeMonth) {
+      drafts.delete(draftKey(selected.id));
+      markRegionalEdit(selected.id);
+    }
     setFormValues();
     updateAreaStyles();
   });
-  form.addEventListener("submit", (event) => {
+  async function submitForecast(event) {
     event.preventDefault();
-    if (!selected || !activeMonth) return;
-    saveDraft();
+    if (unavailableReason()) return;
+    const countryMode = scope === "country";
+    if (!countryMode) saveDraft();
+    if (!countryMode && !isComplete(selected.id)) return;
+    const draft = drafts.get(draftKey(selected.id));
+    const file = countryMode && draft?.pendingCsv ? draft.csvFile : null;
+    if (countryMode && !file && !countryState(selected.id).inputsComplete) return;
+    if (countryMode) cancelPrediction();
     const periods = ForecastPeriods.from(activeMonth, horizonPicker.value);
-    // Placeholder output only; cache each area's result independently by period.
-    drafts.get(draftKey(selected.id)).predictions[horizonPicker.value] = {
-      cases: 12,
-      target: periods.target,
-    };
+    const key = draftKey(selected.id);
+    const horizon = horizonPicker.value;
+    const version = ++requestVersion;
+    const controller = new AbortController();
+    pendingRequest = controller;
+    const timeout = setTimeout(() => controller.abort(), 60000);
+    renderResult();
+    try {
+      const payload = countryMode
+        ? {
+            country_code: selected.id,
+            observation_month: activeMonth,
+            horizon: Number(horizon),
+          }
+        : {
+            scope,
+            nuts_id: selected.id,
+            observation_month: activeMonth,
+            horizon: Number(horizon),
+            current_human_count: Number(form.elements.current_human_count.value),
+            human_count_lag_12: Number(form.elements.human_count_lag_12.value),
+          };
+      if (countryMode) payload.csv = file ? await file.text() : countryCsvFromDrafts(selected.id);
+      if (version !== requestVersion) return;
+      const response = await fetch(countryMode ? "/api/predict-country" : "/api/predict-forecast", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Prediction failed. Please try again.");
+      if (!Number.isFinite(result.predicted_cases) || result.predicted_cases < 0)
+        throw new Error("The server returned an invalid case prediction.");
+      if (version !== requestVersion) return;
+      drafts.get(key).predictions[horizon] = {
+        cases: result.predicted_cases,
+        target: periods.target,
+        weighted: result.weighted,
+        clipped: result.clipped_to_zero,
+        regions: result.regions,
+        forecastMonth: result.forecast_month,
+      };
+      if (countryMode) {
+        const draft = drafts.get(key);
+        draft.pendingCsv = false;
+        // Make each uploaded regional forecast available in the NUTS3 map/editor.
+        for (const row of result.regions) {
+          drafts.set(`region:${activeMonth}:${row.nuts_id}`, {
+            current_human_count: String(row.current_human_count),
+            histories: { [horizon]: String(row.human_count_lag_12) },
+            predictions: {
+              [horizon]: {
+                cases: row.predicted_cases,
+                target: periods.target,
+                weighted: result.weighted,
+                clipped: row.clipped_to_zero,
+                forecastMonth: result.forecast_month,
+              },
+            },
+          });
+        }
+      }
+    } catch (error) {
+      if (version !== requestVersion) return;
+      byId("forecast-error").textContent =
+        error.name === "AbortError" ? "Prediction timed out. Please try again." : error.message;
+      byId("forecast-error").hidden = false;
+    } finally {
+      clearTimeout(timeout);
+      if (version === requestVersion) {
+        pendingRequest = undefined;
+        renderResult();
+        updateAreaStyles();
+      }
+    }
+  }
+  form.addEventListener("submit", submitForecast);
+  countryForm.addEventListener("submit", submitForecast);
+
+  csvInput.addEventListener("change", () => {
+    cancelPrediction();
+    const file = csvInput.files[0];
+    if (file && file.size > 1024 * 1024) {
+      csvInput.value = "";
+      if (selected && activeMonth)
+        drafts.set(draftKey(selected.id), { pendingCsv: true, predictions: {} });
+      byId("forecast-error").textContent = "Upload a CSV file no larger than 1 MB.";
+      byId("forecast-error").hidden = false;
+    } else if (selected && activeMonth) {
+      drafts.set(draftKey(selected.id), {
+        csvFile: file,
+        pendingCsv: Boolean(file),
+        predictions: {},
+      });
+    }
+    renderResult();
+    updateAreaStyles();
+  });
+  countryForm.addEventListener("reset", (event) => {
+    event.preventDefault();
+    cancelPrediction();
+    if (selected && activeMonth) {
+      drafts.delete(draftKey(selected.id));
+      for (const id of options.country_regions[selected.id] ?? [])
+        drafts.delete(`region:${activeMonth}:${id}`);
+    }
+    csvInput.value = "";
     renderResult();
     updateAreaStyles();
   });
 
-  const legend = byId("forecast-map-key");
-  const caption = document.createElement("span");
-  caption.className = "forecast-legend-caption";
-  caption.textContent = "Reported cases";
-  legend.append(caption);
-  for (const [level, label] of MapScale.caseBins) {
-    const bin = document.createElement("span");
-    bin.className = "forecast-legend-bin";
-    bin.dataset.caseLevel = level;
-    const swatch = document.createElement("i");
-    swatch.setAttribute("aria-hidden", "true");
-    bin.append(swatch, label);
-    legend.append(bin);
+  function downloadFile(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   }
+
+  function csvDocument(rows) {
+    const quote = (value) => `"${String(value).replaceAll('"', '""')}"`;
+    return "\ufeff" + rows.map((row) => row.map(quote).join(",")).join("\r\n");
+  }
+
+  function countryCsvFromDrafts(country) {
+    const [year, month] = activeMonth.split("-").map(Number);
+    const targetYear = year + (month === 12 ? 1 : 0);
+    const targetMonth = String((month % 12) + 1).padStart(2, "0");
+    const rows = [
+      [
+        "country_code",
+        "nuts_id",
+        "nuts_name",
+        "observation_month",
+        "forecast_month",
+        "history_month",
+        "current_human_count",
+        "human_count_lag_12",
+      ],
+    ];
+    for (const id of options.country_regions[country]) {
+      const draft = regionalDraft(id);
+      rows.push([
+        country,
+        id,
+        regionNames.get(id) || id,
+        activeMonth,
+        `${targetYear}-${targetMonth}`,
+        `${targetYear - 1}-${targetMonth}`,
+        caseCount(draft.current_human_count),
+        caseCount(draft.histories[horizonPicker.value]),
+      ]);
+    }
+    return csvDocument(rows);
+  }
+  templateButton.addEventListener("click", async () => {
+    if (unavailableReason()) return;
+    const country = selected.id;
+    const month = activeMonth;
+    const controller = new AbortController();
+    pendingTemplate = controller;
+    byId("forecast-error").hidden = true;
+    const timeout = setTimeout(() => controller.abort(), 60000);
+    renderResult();
+    try {
+      const query = new URLSearchParams({ country, observation_month: month });
+      const response = await fetch(`/api/forecast-template?${query}`, {
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error || "The CSV template could not be prepared.");
+      }
+      const blob = await response.blob();
+      if (pendingTemplate === controller) downloadFile(blob, `forecast_${country}_${month}.csv`);
+    } catch (error) {
+      if (pendingTemplate !== controller) return;
+      byId("forecast-error").textContent =
+        error.name === "AbortError"
+          ? "Template download timed out. Please try again."
+          : error.message;
+      byId("forecast-error").hidden = false;
+    } finally {
+      clearTimeout(timeout);
+      if (pendingTemplate === controller) {
+        pendingTemplate = undefined;
+        renderResult();
+      }
+    }
+  });
+  byId("forecast-results-download").addEventListener("click", () => {
+    const prediction = selected && predictionFor(selected.id);
+    if (!prediction?.regions) return;
+    const rows = [
+      ["nuts_id", "nuts_name", "observation_month", "forecast_month", "predicted_cases"],
+      ...prediction.regions.map((row) => [
+        row.nuts_id,
+        row.nuts_name,
+        activeMonth,
+        prediction.forecastMonth,
+        row.predicted_cases,
+      ]),
+    ];
+    downloadFile(
+      new Blob([csvDocument(rows)], {
+        type: "text/csv;charset=utf-8",
+      }),
+      `predictions_${selected.id}_${activeMonth}.csv`,
+    );
+  });
+
+  function renderLegend() {
+    const legend = byId("forecast-map-key");
+    legend
+      .querySelectorAll(".forecast-legend-caption, .forecast-legend-bin, .forecast-scale-note")
+      .forEach((element) => element.remove());
+    const caption = document.createElement("span");
+    caption.className = "forecast-legend-caption";
+    caption.textContent =
+      scope === "country" ? "Reported cases · country scale (×10)" : "Reported cases · NUTS3 scale";
+    legend.append(caption);
+    for (const [level, label] of scope === "country"
+      ? MapScale.countryCaseBins
+      : MapScale.caseBins) {
+      const bin = document.createElement("span");
+      bin.className = "forecast-legend-bin";
+      bin.dataset.caseLevel = level;
+      const swatch = document.createElement("i");
+      swatch.setAttribute("aria-hidden", "true");
+      bin.append(swatch, label);
+      legend.append(bin);
+    }
+    if (scope === "country") {
+      const note = document.createElement("small");
+      note.className = "forecast-scale-note";
+      note.textContent =
+        "Country cutoffs are 10× the NUTS3 cutoffs. Colors require all regional counts; partial totals are shown in details. This is a case-count scale.";
+      legend.append(note);
+    }
+  }
+  renderLegend();
 })();

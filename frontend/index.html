@@ -10,19 +10,20 @@
     />
     <title>WNV Prediction</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="styles.css?v=monthly-data-01" />
-    <link rel="stylesheet" href="map.css?v=monthly-data-01" />
-    <link rel="stylesheet" href="location.css?v=frontend-cleanup-01" />
-    <link rel="stylesheet" href="forecast.css?v=saved-predictions-01" />
+    <link rel="stylesheet" href="styles.css?v=prediction-interval-07" />
+    <link rel="stylesheet" href="map.css?v=signed-shap-12" />
+    <link rel="stylesheet" href="location.css?v=live-model-02" />
+    <link rel="stylesheet" href="forecast.css?v=country-sync-04" />
+    <link rel="stylesheet" href="video.css?v=tutorial-01" />
     <script src="region-features.js?v=3" defer></script>
-    <script src="data.js?v=detailed-map-01" defer></script>
+    <script src="data.js?v=shap-features-10" defer></script>
     <script src="map-geometry.js?v=1" defer></script>
-    <script src="map-scale.js?v=1" defer></script>
+    <script src="map-scale.js?v=case-bins-04" defer></script>
     <script src="forecast-periods.js?v=1" defer></script>
-    <script src="app.js?v=monthly-data-01" defer></script>
-    <script src="navigation.js?v=1" defer></script>
-    <script src="location-preview.js?v=final-features-01" defer></script>
-    <script src="forecast.js?v=saved-predictions-01" defer></script>
+    <script src="app.js?v=signed-shap-12" defer></script>
+    <script src="navigation.js?v=2" defer></script>
+    <script src="location-preview.js?v=live-model-02" defer></script>
+    <script src="forecast.js?v=country-sync-04" defer></script>
   </head>
   <body>
     <main id="main">
@@ -55,25 +56,20 @@
         >
           Forecast with your data
         </button>
+        <button
+          id="video-view-button"
+          type="button"
+          aria-pressed="false"
+          aria-controls="video-view"
+        >
+          Tutorial
+        </button>
       </nav>
       <section id="map-view" aria-label="Europe map">
         <div id="map-options" class="map-options">
-          <label class="training-control">
-            Training run
-            <select id="run-select" disabled>
-              <option>Loading…</option>
-            </select>
-            <small id="model-label"></small>
-          </label>
-          <div
-            id="prediction-metrics"
-            class="prediction-metrics"
-            role="group"
-            aria-label="Prediction metric"
-            hidden
-          >
-            <button id="metric-risk" type="button">Risk</button>
-            <button id="metric-cases" type="button">Expected cases</button>
+          <div class="training-control" aria-label="Model">
+            <span>Model</span>
+            <strong id="model-label">XGBoost</strong>
           </div>
           <div class="mode-info">
             <button
@@ -87,14 +83,28 @@
             </button>
             <div class="mode-description" id="mode-description" role="tooltip"></div>
           </div>
-          <label class="year-control">
-            <span class="sr-only">Year to visualize</span>
-            <i data-icon="calendar"></i>
-            <select id="year-select" disabled aria-label="Year to visualize">
-              <option>Loading…</option>
-            </select>
-            <i data-icon="chevron-down"></i>
-          </label>
+          <div class="map-date-controls">
+            <label class="calendar-field">
+              <span>Year</span>
+              <span class="year-control">
+                <i data-icon="calendar"></i>
+                <select id="year-select" disabled aria-label="Year to visualize">
+                  <option>Loading…</option>
+                </select>
+                <i data-icon="chevron-down"></i>
+              </span>
+            </label>
+            <label id="month-control" class="calendar-field month-control" hidden>
+              <span>Month</span>
+              <span class="year-control">
+                <i data-icon="calendar"></i>
+                <select id="month-select" disabled aria-label="Month to visualize">
+                  <option>Loading…</option>
+                </select>
+                <i data-icon="chevron-down"></i>
+              </span>
+            </label>
+          </div>
         </div>
         <section id="startup-screen" class="startup-screen" aria-labelledby="startup-title">
           <div class="startup-card">
@@ -201,9 +211,12 @@
           <div>
             <span class="section-eyebrow">MANUAL PREDICTION</span>
             <h2 id="location-title">Explore another location</h2>
-            <p>All fields are required. Complete every field to preview a prediction.</p>
+            <p>
+              Complete all fields to run the saved European XGBoost model. This model predicts one
+              month ahead.
+            </p>
           </div>
-          <span class="preview-tag">Demo</span>
+          <span class="preview-tag">XGBoost</span>
         </div>
         <div class="location-layout">
           <form
@@ -255,8 +268,8 @@
                   Predict for
                   <select id="location-horizon" name="horizon" required>
                     <option value="1">1 month ahead</option>
-                    <option value="2">2 months ahead</option>
-                    <option value="3">3 months ahead</option>
+                    <option value="2" disabled>2 months ahead · model unavailable</option>
+                    <option value="3" disabled>3 months ahead · model unavailable</option>
                   </select>
                 </label>
               </div>
@@ -297,43 +310,28 @@
 
             <div class="preview-actions">
               <button class="preview-submit" type="submit">
-                Preview prediction
+                Predict cases
                 <span aria-hidden="true">→</span>
               </button>
               <button class="preview-reset" type="reset">Clear inputs</button>
-              <p>Demo only. No model is connected.</p>
+              <p>Uses the saved model through the Python prediction server.</p>
             </div>
           </form>
 
           <aside class="preview-result" aria-labelledby="preview-result-title">
             <div class="preview-result-top">
-              <h3 id="preview-result-title">Prediction preview</h3>
-              <span class="preview-tag">Demo</span>
+              <h3 id="preview-result-title">Model prediction</h3>
+              <span class="preview-tag">XGBoost</span>
             </div>
             <p id="preview-location" class="preview-location">Your location</p>
             <p id="preview-period" class="preview-period">1 month ahead</p>
             <div class="preview-case-count">
               <span>Predicted cases</span>
               <strong id="preview-cases">—</strong>
-              <small id="preview-cases-note">An example estimate will appear here.</small>
-            </div>
-            <div id="preview-risk" class="preview-risk">
-              <span class="preview-risk-dot" aria-hidden="true"></span>
-              <span id="preview-risk-label">Risk level pending</span>
-            </div>
-            <div class="preview-risk-scale" aria-hidden="true">
-              <span></span>
-              <span></span>
-              <span></span>
-            </div>
-            <div class="preview-scale-labels">
-              <span>Low</span>
-              <span>Moderate</span>
-              <span>High</span>
+              <small id="preview-cases-note">Your model estimate will appear here.</small>
             </div>
             <p id="preview-status" class="preview-status" role="status">
-              Complete every field to preview an example result. Values are illustrative and are not
-              calculated from your inputs.
+              Complete every field, then predict cases for the next month.
             </p>
           </aside>
         </div>
@@ -344,16 +342,15 @@
             <span class="section-eyebrow">LOCAL SURVEILLANCE</span>
             <h2 id="forecast-title">Forecast with your data</h2>
             <p>
-              Public weather, population and animal-observation data is collected through our APIs
-              and refreshed monthly. Select an observation month, then an area, and add the case
-              counts needed to complete your forecast. Changes apply only to the selected month.
+              Select an observation month and enter case counts for one NUTS3 region, or upload a
+              completed regional CSV for a whole country. XGBoost combines your counts with saved
+              public features to predict cases one month ahead.
             </p>
           </div>
-          <span class="preview-tag">Demo</span>
+          <span class="preview-tag">XGBoost</span>
         </div>
-        <p class="forecast-demo-note">
-          Demo preview: monthly API updates and model predictions are not connected yet. Entries
-          stay in this browser tab.
+        <p id="forecast-data-note" class="forecast-data-note">
+          Uses saved public features. Loading available observation months…
         </p>
 
         <div class="forecast-toolbar">
@@ -374,19 +371,19 @@
               Months ahead
               <select id="forecast-horizon" name="horizon" form="forecast-form" required>
                 <option value="1">1 month ahead</option>
-                <option value="2">2 months ahead</option>
-                <option value="3">3 months ahead</option>
+                <option value="2" disabled>2 months ahead · model unavailable</option>
+                <option value="3" disabled>3 months ahead · model unavailable</option>
               </select>
             </label>
           </div>
           <fieldset class="forecast-scope">
             <legend>Add data for</legend>
             <label>
-              <input type="radio" name="forecast-scope" value="country" checked />
+              <input type="radio" name="forecast-scope" value="country" />
               <span>Whole country</span>
             </label>
             <label>
-              <input type="radio" name="forecast-scope" value="region" />
+              <input type="radio" name="forecast-scope" value="region" checked />
               <span>NUTS3 region</span>
             </label>
           </fieldset>
@@ -394,7 +391,7 @@
             0 areas completed
           </span>
           <label class="feature-field forecast-area-picker" for="forecast-area-select">
-            <span id="forecast-area-label">Find a country</span>
+            <span id="forecast-area-label">Find a NUTS3 region</span>
             <select id="forecast-area-select" disabled>
               <option value="">Loading areas…</option>
             </select>
@@ -408,7 +405,7 @@
                 id="forecast-map"
                 viewBox="-150 -790 610 390"
                 role="group"
-                aria-label="Select a country for your forecast"
+                aria-label="Select a NUTS3 region for your forecast"
                 tabindex="0"
               ></svg>
               <div id="forecast-map-message" class="forecast-map-message" role="status">
@@ -450,7 +447,7 @@
             >
               <span class="forecast-prediction-key">
                 <i aria-hidden="true"></i>
-                Forecast preview saved
+                Prediction calculated
               </span>
             </div>
             <div class="forecast-map-footer">
@@ -463,13 +460,24 @@
 
           <aside class="forecast-panel" aria-labelledby="forecast-area-title">
             <span class="section-eyebrow">YOUR CASE DATA</span>
-            <h3 id="forecast-area-title">Select a country</h3>
+            <h3 id="forecast-area-title">Select a NUTS3 region</h3>
             <p id="forecast-area-description" class="forecast-panel-description">
               Click on the map or choose an area from the list above.
             </p>
             <p id="forecast-edit-period" class="forecast-edit-period" role="status">
               Select an observation month above to enter data.
             </p>
+            <section
+              id="forecast-reported-total"
+              class="forecast-reported-total"
+              aria-label="Country reported total"
+              aria-live="polite"
+              hidden
+            >
+              <span id="forecast-reported-country"></span>
+              <strong id="forecast-reported-cases"></strong>
+              <small id="forecast-reported-coverage"></small>
+            </section>
             <form id="forecast-form" aria-label="Reported cases for the selected area">
               <fieldset id="forecast-fields" class="forecast-fields" disabled>
                 <legend class="sr-only">Case history and forecast period</legend>
@@ -501,28 +509,89 @@
                     Use the forecast month’s count one year earlier.
                   </small>
                 </label>
-                <button class="preview-submit" type="submit">
-                  Preview forecast
+                <button id="forecast-submit" class="preview-submit" type="submit" disabled>
+                  <span id="forecast-submit-label">Predict cases</span>
                   <span aria-hidden="true">→</span>
                 </button>
                 <button class="preview-reset" type="reset">Clear this month’s data</button>
               </fieldset>
             </form>
+            <form
+              id="forecast-country-form"
+              aria-label="Regional CSV for the selected country"
+              hidden
+            >
+              <fieldset id="forecast-country-fields" class="forecast-fields" disabled>
+                <legend class="sr-only">Country forecast CSV</legend>
+                <p id="forecast-csv-instructions" class="forecast-csv-instructions">
+                  Download the blank template and fill both case-count columns for every NUTS3
+                  region, or edit regions individually. Enter 0 for zero cases; blank counts are not
+                  accepted. Country totals follow your latest regional entries.
+                </p>
+                <button
+                  id="forecast-template-download"
+                  class="forecast-template-download"
+                  type="button"
+                >
+                  Download blank CSV
+                </button>
+                <label class="feature-field" for="forecast-csv-file">
+                  Upload your completed CSV
+                  <input
+                    id="forecast-csv-file"
+                    name="country_csv"
+                    type="file"
+                    accept=".csv,text/csv"
+                    required
+                  />
+                  <small id="forecast-csv-file-note">No file selected · maximum 1 MB</small>
+                </label>
+                <button id="forecast-country-submit" class="preview-submit" type="submit" disabled>
+                  <span id="forecast-country-submit-label">Predict whole country</span>
+                  <span aria-hidden="true">→</span>
+                </button>
+                <button class="preview-reset" type="reset">Clear this country’s data</button>
+              </fieldset>
+            </form>
+            <p id="forecast-error" class="forecast-error" role="alert" hidden></p>
             <p id="forecast-form-hint" class="forecast-form-hint">
               Select a month and an area, then complete all case-data fields. Use completed monthly
               totals.
             </p>
             <div id="forecast-result" class="forecast-result" role="status" hidden>
-              <span>Predicted cases · demo</span>
-              <strong id="forecast-result-cases">12</strong>
+              <span id="forecast-result-label">Predicted human cases</span>
+              <strong id="forecast-result-cases">—</strong>
               <p id="forecast-result-period"></p>
-              <span class="forecast-risk">
-                <span aria-hidden="true"></span>
-                Moderate · example
-              </span>
-              <small>
-                Illustrative result only. These values are not calculated from your inputs.
-              </small>
+              <small id="forecast-result-note"></small>
+              <div id="forecast-country-results" class="forecast-country-results" hidden>
+                <button
+                  id="forecast-results-download"
+                  class="forecast-template-download"
+                  type="button"
+                >
+                  Download predictions CSV
+                </button>
+                <details>
+                  <summary id="forecast-country-results-title">Regional predictions</summary>
+                  <div
+                    class="forecast-results-table-wrap"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Regional prediction table"
+                  >
+                    <table>
+                      <thead>
+                        <tr>
+                          <th scope="col">NUTS3</th>
+                          <th scope="col">Region</th>
+                          <th scope="col">Predicted cases</th>
+                        </tr>
+                      </thead>
+                      <tbody id="forecast-country-results-body"></tbody>
+                    </table>
+                  </div>
+                </details>
+              </div>
             </div>
           </aside>
         </div>
@@ -530,6 +599,29 @@
           NUTS 2021 · © EuroGeographics · Select a country or a NUTS3 region to enter aggregated
           case counts.
         </p>
+      </section>
+      <section id="video-view" class="video-view" aria-labelledby="video-title" hidden>
+        <div class="location-heading">
+          <div>
+            <span class="section-eyebrow">GETTING STARTED</span>
+            <h2 id="video-title">Tutorial</h2>
+            <p>A step-by-step guide to using the prediction tool.</p>
+          </div>
+          <span class="preview-tag">3 steps · 1:54</span>
+        </div>
+        <video
+          id="tutorial-video"
+          class="tutorial-player"
+          controls
+          playsinline
+          preload="none"
+          poster="assets/tutorial-poster.jpg"
+          aria-label="Tutorial: Europe map, Other location, and Forecast with your data"
+        >
+          <source src="assets/tutorial.mp4" type="video/mp4" />
+          Your browser does not support video playback.
+          <a href="assets/tutorial.mp4">Download the tutorial video.</a>
+        </video>
       </section>
     </main>
   </body>

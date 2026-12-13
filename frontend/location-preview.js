@@ -1,13 +1,15 @@
 "use strict";
 
-// Standalone UI prototype. No model, inference endpoint, or input-based scoring.
+// Predict with the saved model through the local Python endpoint.
 (() => {
   const form = document.querySelector("#location-form");
   const result = document.querySelector(".preview-result");
   const byId = (id) => document.getElementById(id);
+  const submit = form.querySelector('button[type="submit"]');
+  let requestVersion = 0;
+  let pendingRequest = null;
 
-  // Friendly input units are intentional. Conversion and model preprocessing
-  // belong to a future inference integration, not this display-only prototype.
+  // The Python endpoint converts friendly units to the saved model's units.
   const caseHistory = [
     {
       name: "current_human_count",
@@ -228,12 +230,16 @@
   }
 
   function clearPreview() {
+    requestVersion++;
+    pendingRequest?.abort();
+    pendingRequest = null;
+    submit.disabled = false;
+    submit.setAttribute("aria-busy", "false");
     result.classList.remove("has-preview");
     byId("preview-cases").textContent = "—";
-    byId("preview-cases-note").textContent = "An example estimate will appear here.";
-    byId("preview-risk-label").textContent = "Risk level pending";
+    byId("preview-cases-note").textContent = "Your model estimate will appear here.";
     byId("preview-status").textContent =
-      "Complete every field to preview an example result. Values are illustrative and are not calculated from your inputs.";
+      "Complete every field, then predict cases for the next month.";
     updateContext();
   }
 
@@ -253,23 +259,69 @@
       clearPreview();
     }, 0),
   );
-  form.addEventListener("submit", (event) => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    updateContext();
-    result.classList.add("has-preview");
-    byId("preview-cases").textContent = "12";
-    byId("preview-cases-note").textContent = "Illustrative case count · demo only";
-    byId("preview-risk-label").textContent = "Moderate · example";
-    byId("preview-status").textContent =
-      "Example result: 12 predicted cases and moderate risk. This fixed preview is not calculated from your inputs.";
-    // The result follows the form on small screens; bring the feedback into view.
-    if (window.matchMedia("(max-width: 850px)").matches) {
-      result.scrollIntoView({
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "instant"
-          : "smooth",
-        block: "start",
+    clearPreview();
+    const version = requestVersion;
+    const controller = new AbortController();
+    pendingRequest = controller;
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    submit.disabled = true;
+    submit.setAttribute("aria-busy", "true");
+    byId("preview-status").textContent = "Calculating your prediction…";
+    const features = Object.fromEntries(
+      [...form.querySelectorAll("[data-feature]")].map((input) => [
+        input.name,
+        Number(input.value),
+      ]),
+    );
+    try {
+      const response = await fetch("/api/predict-location", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          observation_month: form.elements.observation_month.value,
+          horizon: Number(form.elements.horizon.value),
+          features,
+        }),
+        signal: controller.signal,
       });
+      const data = await response.json();
+      if (version !== requestVersion) return;
+      if (!response.ok) throw new Error(data.error || "The prediction could not be calculated.");
+      if (!Number.isFinite(data.predicted_cases))
+        throw new Error("The server returned an invalid prediction.");
+      result.classList.add("has-preview");
+      byId("preview-cases").textContent = new Intl.NumberFormat("en-GB", {
+        maximumFractionDigits: 3,
+      }).format(data.predicted_cases);
+      byId("preview-cases-note").textContent =
+        `${data.weighted ? "Weighted XGBoost" : "XGBoost"} · saved model${data.clipped_to_zero ? " · negative estimate shown as zero" : ""}`;
+      byId("preview-status").textContent = "Prediction calculated from your inputs.";
+      if (window.matchMedia("(max-width: 850px)").matches) {
+        result.scrollIntoView({
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "instant"
+            : "smooth",
+          block: "start",
+        });
+      }
+    } catch (error) {
+      if (version !== requestVersion) return;
+      byId("preview-status").textContent =
+        error.name === "AbortError"
+          ? "The prediction timed out. Please try again."
+          : error.message === "Failed to fetch"
+            ? "Cannot reach the prediction server. Start scripts/serve_ui.py and try again."
+            : error.message;
+    } finally {
+      clearTimeout(timeout);
+      if (version === requestVersion) {
+        pendingRequest = null;
+        submit.disabled = false;
+        submit.setAttribute("aria-busy", "false");
+      }
     }
   });
+  clearPreview();
 })();

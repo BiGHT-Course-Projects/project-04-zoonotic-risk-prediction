@@ -39,19 +39,49 @@ async function fetchTrainingJSON(path) {
     throw new Error("Training data unavailable. Start the map with scripts/serve_ui.py.");
   return response.json();
 }
-async function loadTrainingRun(id) {
-  const data = await fetchTrainingJSON(`/api/run?id=${encodeURIComponent(id)}`);
+async function loadTrainingRun(id, period = null) {
+  const query = new URLSearchParams({ id });
+  if (period) {
+    query.set("year", period.year);
+    if (period.month != null) query.set("month", period.month);
+  }
+  const data = await fetchTrainingJSON(`/api/run?${query}`);
   const output = {},
     historical = {};
+  const available = new Map();
   for (const row of data.rows) {
     // Clamp only the UI copy; saved predictions and evaluation values stay unchanged.
     if (row.predicted_cases != null) row.predicted_cases = Math.max(0, row.predicted_cases);
-    output[row.year] ??= {};
-    output[row.year][row.nuts_id] = row;
+    row.interval_clipped = row.prediction_lower < 0 || row.prediction_upper < 0;
+    if (row.prediction_lower != null) row.prediction_lower = Math.max(0, row.prediction_lower);
+    if (row.prediction_upper != null) row.prediction_upper = Math.max(0, row.prediction_upper);
+    const key =
+      row.month == null ? String(row.year) : `${row.year}-${String(row.month).padStart(2, "0")}`;
+    output[key] ??= {};
+    output[key][row.nuts_id] = row;
     if (row.target != null) {
-      historical[row.year] ??= {};
-      historical[row.year][row.nuts_id] = row.target;
+      historical[key] ??= {};
+      historical[key][row.nuts_id] = row.target;
     }
+    const previous = available.get(key);
+    available.set(key, {
+      year: row.year,
+      month: row.month,
+      partition: row.partition,
+      has_target: previous?.has_target || row.target != null,
+      has_prediction:
+        previous?.has_prediction || row.predicted_cases != null || row.risk_score != null,
+    });
   }
-  return { output, historical, model: data.model };
+  return {
+    output,
+    historical,
+    model: data.model,
+    weighted: data.weighted ?? false,
+    predictionInterval: data.prediction_interval ?? null,
+    shapGlobal: data.shap_summary?.features ?? [],
+    runId: id,
+    periods: data.periods || [...available.values()],
+    ...(data.period ? { year: data.period.year, month: data.period.month } : {}),
+  };
 }

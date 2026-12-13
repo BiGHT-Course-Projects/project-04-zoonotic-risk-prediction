@@ -18,6 +18,9 @@
         panel.hidden = !selected;
       }
       document.body.classList.toggle("manual-view-active", view.panel.id !== "map-view");
+      if (view.panel.id !== "video-view") {
+        document.getElementById("tutorial-video")?.pause();
+      }
     });
   }
 })();

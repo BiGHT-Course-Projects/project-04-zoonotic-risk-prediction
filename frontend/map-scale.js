@@ -1,17 +1,24 @@
 "use strict";
 
-// Shared case-count thresholds and labels for both maps.
+// Case-count thresholds for NUTS3 regions and country totals.
 const MapScale = {
   caseBins: [
     ["zero", "0–0.5", 0.5],
-    ["few", ">0.5–5", 5],
-    ["some", ">5–20", 20],
-    ["many", ">20–50", 50],
-    ["most", ">50", Infinity],
+    ["few", "1–4", 4],
+    ["some", "5–10", 10],
+    ["most", "11+", Infinity],
     ["missing", "No data"],
   ],
-  caseLevel(count) {
+  // Country totals use ten times the regional numeric cutoffs.
+  countryCaseBins: [
+    ["zero", "0–5", 5],
+    ["few", "6–40", 40],
+    ["some", "41–100", 100],
+    ["most", "101+", Infinity],
+    ["missing", "No data"],
+  ],
+  caseLevel(count, bins = this.caseBins) {
     if (count == null) return "missing";
-    return this.caseBins.find(([, , maximum]) => count <= maximum)?.[0] ?? "missing";
+    return bins.find(([, , maximum]) => count <= maximum)?.[0] ?? "missing";
   },
 };

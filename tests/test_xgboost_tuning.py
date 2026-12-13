@@ -126,3 +126,42 @@ def test_validation_partition_required(tmp_path):
     cfg.split.validation_year = None
     with pytest.raises(ValueError, match="validation partition"):
         tuning.run_xgboost_tuning(cfg)
+
+
+def test_quantile_study_on_synthetic_data(tmp_path):
+    source = tmp_path / "data.parquet"
+    pl.DataFrame(
+        {
+            "year": [2022, 2022, 2023, 2023, 2024, 2024, 2025],
+            "target": [0, 1, 0, 4, 0, 2, 999],
+            "feature": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 999.0],
+        }
+    ).write_parquet(source)
+    output = tmp_path / "quantile"
+    cfg = _config(source, output)
+    cfg.model.objective = "reg:quantileerror"
+    cfg.model.quantile_alpha = [0.05, 0.5, 0.95]
+    cfg.tuning.quantile = True
+    cfg.tuning.positive_share = 0.5
+    tuning.run_xgboost_tuning(cfg)
+    best = json.loads((output / "best_params.json").read_text())
+    trials = pl.read_csv(output / "trials.csv")
+    assert best["best_balanced_interval_score"] == pytest.approx(trials["value"].min())
+    assert trials.height == 2
+    assert "user_attrs_crossing_rate" in trials.columns
+    assert "user_attrs_positive_coverage" in trials.columns
+    assert trials["user_attrs_positive_count"].to_list() == [1, 1]
+
+
+def test_quantile_mode_rejects_point_objective(tmp_path):
+    cfg = _config(tmp_path / "unused", tmp_path / "unused")
+    cfg.tuning.positive_share = 0.5
+    objective = tuning.make_quantile_objective(
+        np.array([[1.0], [2.0]]),
+        np.array([0.0, 1.0]),
+        np.array([[1.0], [2.0]]),
+        np.array([0.0, 1.0]),
+        cfg,
+    )
+    with pytest.raises(ValueError, match="reg:quantileerror"):
+        optuna.create_study().optimize(objective, n_trials=1)

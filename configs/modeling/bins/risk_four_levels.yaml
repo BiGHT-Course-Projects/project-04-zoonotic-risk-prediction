@@ -1,0 +1,5 @@
+_target_: zoonotic_risk_prediction.modeling.bins.CountBins
+
+# Inclusive lower bounds of the higher classes.
+thresholds: [1, 5, 10]
+labels: ["0", "1–4", "5–9", "10+"]

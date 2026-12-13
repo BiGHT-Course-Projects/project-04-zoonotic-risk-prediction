@@ -4,6 +4,7 @@ defaults:
   - model: xgboost
   - training: default
   - tuning: xgboost
+  - optional experiment: null
   - _self_
 
 # Keep the weighted-regression baseline during the search.

@@ -46,7 +46,7 @@ Each training-run directory contains:
 | `feature_names.json` | Ordered feature names supplied to the trained model. |
 | `model.joblib` | Serialized fitted model. |
 | `metrics.json` | Final metrics grouped by train, test, and any validation partition. |
-| `predictions.parquet` | Row-level train and test predictions, targets, metadata, and partition labels. |
+| `predictions.parquet` | Row-level train and test predictions, targets, metadata, and partition labels. XGBoost point runs retain raw `prediction` and add `prediction_processed`; multi-quantile runs retain raw quantiles and add ordered, nonnegative interval bounds. |
 | `shap_values.parquet` | XGBoost: per-row, per-output SHAP contributions and base values. |
 | `shap_importance.parquet` | XGBoost: mean absolute and signed contributions by feature, partition, and output. |
 | `feature_importance.parquet` | XGBoost: native tree split, gain, and cover scores for every feature. |

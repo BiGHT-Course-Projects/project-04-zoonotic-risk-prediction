@@ -1,0 +1,13 @@
+{
+  "name": "zoonotic-risk-ui",
+  "private": true,
+  "scripts": {
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "prettier": "3.10.2"
+  }
+}

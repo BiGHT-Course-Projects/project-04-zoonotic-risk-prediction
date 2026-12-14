@@ -1,0 +1,244 @@
+.map-options {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.mode-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 35px;
+  padding: 0 12px;
+  border: 1px solid #285044;
+  border-radius: 6px;
+  background: #10251f;
+  color: #8bbba7;
+  font: 9px var(--font-display);
+  letter-spacing: 1px;
+  transition: all 0.35s;
+  cursor: pointer;
+}
+
+.mode-led {
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
+  background: #64dba0;
+  box-shadow: 0 0 7px #64dba055;
+}
+
+.calendar-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #a9bfce;
+  font-size: 11px;
+}
+
+.map-date-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.month-control .year-control {
+  min-width: 162px;
+}
+
+.year-control {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 35px;
+  border: 1px solid #293d50;
+  border-radius: 6px;
+  background: #101d2b;
+  color: #91aabe;
+  position: relative;
+  cursor: pointer;
+  padding: 0;
+  min-width: 120px;
+}
+
+.year-control i {
+  display: flex;
+}
+
+.year-control svg {
+  width: 14px;
+  height: 14px;
+}
+
+.year-control select {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: #c1d2df;
+  font: 11px var(--font-display);
+  cursor: pointer;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 0 34px 0 35px;
+  border-radius: inherit;
+}
+
+.year-control option,
+.year-control optgroup {
+  background: #101d2b;
+  color: #c1d2df;
+}
+
+.prediction-mode .mode-chip {
+  color: #a4e5ff;
+  border-color: #317faa;
+  background: #102c44;
+  box-shadow:
+    0 0 15px #36baff12,
+    inset 0 0 10px #36baff08;
+}
+
+.prediction-mode .mode-led {
+  background: #b0f3ff;
+  box-shadow:
+    0 0 4px #e2fbff,
+    0 0 10px #45caff,
+    0 0 19px #209dff;
+  animation: electric-led 3.5s ease-in-out infinite;
+}
+
+.prediction-mode .year-control {
+  border-color: #355a78;
+}
+
+.year-control > i {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.year-control > i:first-of-type {
+  left: 11px;
+}
+
+.year-control > i:last-of-type {
+  right: 11px;
+}
+
+.year-control:hover {
+  border-color: #fff;
+  outline: 1px solid #ffffffb3;
+  outline-offset: 0;
+}
+
+.mode-info {
+  display: flex;
+}
+
+.mode-description {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  z-index: 30;
+  width: 310px;
+  max-width: calc(100vw - 40px);
+  padding: 18px;
+  border: 1px solid #345247;
+  border-radius: 10px;
+  background: #10231fed;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 12px 35px #0006;
+  color: #bed0ca;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.mode-description::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -12px;
+  height: 12px;
+}
+
+.mode-info:hover .mode-description,
+.mode-info:focus-within .mode-description {
+  visibility: visible;
+  opacity: 1;
+}
+
+.prediction-mode .mode-description {
+  background: #102439f5;
+  border-color: #37688c;
+  color: #b6cfdf;
+  box-shadow:
+    0 10px 35px #0006,
+    0 0 20px #299dff0d;
+}
+
+.training-control {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: #a9bfce;
+}
+
+.training-control strong {
+  display: flex;
+  align-items: center;
+  height: 35px;
+  padding: 8px;
+  background: #102333;
+  color: #edf5fb;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.year-control select:focus-visible {
+  outline: none;
+}
+
+.year-control:has(select:focus-visible) {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+
+@keyframes electric-led {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 1;
+    box-shadow:
+      0 0 5px #e2fbff,
+      0 0 13px #45caff,
+      0 0 23px #209dff;
+  }
+}
+
+@media (max-width: 650px) {
+  .mode-chip {
+    font-size: 8px;
+    padding-inline: 9px;
+  }
+  .year-control {
+    padding: 0;
+    min-width: 120px;
+  }
+  .year-control select {
+    font-size: 10px;
+  }
+}

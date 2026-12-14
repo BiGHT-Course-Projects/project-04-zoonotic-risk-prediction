@@ -17,6 +17,92 @@ from zoonotic_risk_prediction.modeling.xgboost_explanations import (
 )
 
 
+@pytest.mark.parametrize("quantile", [False, True])
+def test_pipeline_saves_raw_and_uses_processed_predictions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, quantile: bool
+) -> None:
+    source = tmp_path / "data.parquet"
+    pl.DataFrame(
+        {"year": [2023, 2023, 2024, 2024], "target": [0, 1, 2, 1], "x": [0, 1, 2, 3]}
+    ).write_parquet(source)
+    model = {"_target_": "xgboost.XGBRegressor", "n_estimators": 2, "n_jobs": 1}
+    if quantile:
+        model.update(objective="reg:quantileerror", quantile_alpha=[0.05, 0.95])
+    else:
+        model.update(objective="reg:squarederror")
+    cfg = OmegaConf.create(
+        {
+            "data": {
+                "input_path": str(source),
+                "target_column": "target",
+                "metadata_columns": ["year"],
+            },
+            "split": {
+                "_target_": "zoonotic_risk_prediction.modeling.temporal_split.TemporalSplitter",
+                "test_year": 2024,
+            },
+            "model": model,
+            "training": {"weighting": {"enabled": False}},
+            "output_dir": str(tmp_path / "run"),
+        }
+    )
+    monkeypatch.setattr(
+        "zoonotic_risk_prediction.modeling.pipeline.predict_regressor",
+        lambda model, features, outputs: (
+            np.array([[3.0, -1.0], [-2.0, -3.0]]) if quantile else np.array([-2.0, 4.0])
+        ),
+    )
+    output = run_training(cfg)
+    frame = pl.read_parquet(output / "predictions.parquet").filter(
+        pl.col("partition") == "test"
+    )
+    metrics = json.loads((output / "metrics.json").read_text())
+    if quantile:
+        np.testing.assert_array_equal(frame["prediction_q0.05"], [3.0, -2.0])
+        np.testing.assert_array_equal(frame["prediction_q0.95"], [-1.0, -3.0])
+        np.testing.assert_array_equal(frame["prediction_interval_lower"], [0.0, 0.0])
+        np.testing.assert_array_equal(frame["prediction_interval_upper"], [3.0, 0.0])
+        assert metrics["test/prediction_interval_upper"]["mae"] == 1.0
+    else:
+        np.testing.assert_array_equal(frame["prediction"], [-2.0, 4.0])
+        np.testing.assert_array_equal(frame["prediction_processed"], [0.0, 4.0])
+        assert metrics["test"]["mae"] == 2.5
+
+
+def test_processed_output_cannot_overwrite_metadata(tmp_path: Path) -> None:
+    source = tmp_path / "input.parquet"
+    pl.DataFrame(
+        {
+            "year": [2023, 2024],
+            "target": [0, 1],
+            "prediction_processed": [8, 9],
+            "x": [1, 2],
+        }
+    ).write_parquet(source)
+    cfg = OmegaConf.create(
+        {
+            "data": {
+                "input_path": str(source),
+                "target_column": "target",
+                "metadata_columns": ["year", "prediction_processed"],
+            },
+            "split": {
+                "_target_": "zoonotic_risk_prediction.modeling.temporal_split.TemporalSplitter",
+                "test_year": 2024,
+            },
+            "model": {
+                "_target_": "xgboost.XGBRegressor",
+                "n_estimators": 2,
+                "n_jobs": 1,
+            },
+            "training": {"weighting": {"enabled": False}},
+            "output_dir": str(tmp_path / "run"),
+        }
+    )
+    with pytest.raises(ValueError, match="Post-processing columns conflict"):
+        run_training(cfg)
+
+
 @pytest.mark.parametrize("quantiles", [[0.0, 0.5], [0.1, 1.0], [0.5, 0.5], []])
 def test_invalid_quantiles_are_rejected(quantiles) -> None:
     model = XGBRegressor(objective="reg:quantileerror", quantile_alpha=quantiles)
@@ -44,7 +130,7 @@ def test_native_importance_includes_unused_features() -> None:
     assert importance["gain_normalized"].sum() == pytest.approx(1.0)
 
 
-@pytest.mark.parametrize("quantiles", [None, [0.05, 0.5, 0.95], [0.25]])
+@pytest.mark.parametrize("quantiles", [None, [0.05, 0.5, 0.95], [0.05, 0.95], [0.25]])
 def test_xgboost_predictions_and_explanations(tmp_path: Path, quantiles) -> None:
     source = tmp_path / "input.parquet"
     pl.DataFrame(
@@ -93,6 +179,32 @@ def test_xgboost_predictions_and_explanations(tmp_path: Path, quantiles) -> None
         if quantiles
         else {"train", "test"}
     )
+    if quantiles and len(quantiles) >= 2:
+        expected_metrics.difference_update(
+            f"{partition}/{column}"
+            for partition in ("train", "test")
+            for column in (columns[0], columns[-1])
+        )
+        expected_metrics.update(
+            f"{partition}/prediction_interval_{bound}"
+            for partition in ("train", "test")
+            for bound in ("lower", "upper")
+        )
+        raw_lower = predictions[columns[0]].to_numpy()
+        raw_upper = predictions[columns[-1]].to_numpy()
+        np.testing.assert_allclose(
+            predictions["prediction_interval_lower"],
+            np.maximum(np.minimum(raw_lower, raw_upper), 0),
+        )
+        np.testing.assert_allclose(
+            predictions["prediction_interval_upper"],
+            np.maximum(np.maximum(raw_lower, raw_upper), 0),
+        )
+    elif not quantiles:
+        np.testing.assert_allclose(
+            predictions["prediction_processed"],
+            np.maximum(predictions["prediction"].to_numpy(), 0),
+        )
     assert set(metrics) == expected_metrics
     assert set(columns).issubset(predictions.columns)
     assert explanations.height == 12 * len(columns)
@@ -189,16 +301,16 @@ def test_tracking_logs_each_quantile(
     logged = run.log.call_args.args[0]
     assert set(logged) == {
         "metrics",
-        "test/prediction_q0.25/actual_vs_predicted",
-        "test/prediction_q0.25/residuals_vs_actual",
-        "test/prediction_q0.25/risk_confusion",
-        "test/prediction_q0.75/actual_vs_predicted",
-        "test/prediction_q0.75/residuals_vs_actual",
-        "test/prediction_q0.75/risk_confusion",
+        "test/prediction_interval_lower/actual_vs_predicted",
+        "test/prediction_interval_lower/residuals_vs_actual",
+        "test/prediction_interval_lower/risk_confusion",
+        "test/prediction_interval_upper/actual_vs_predicted",
+        "test/prediction_interval_upper/residuals_vs_actual",
+        "test/prediction_interval_upper/risk_confusion",
     }
     assert {row[0] for row in logged["metrics"].data} == {
-        "train/prediction_q0.25",
-        "train/prediction_q0.75",
-        "test/prediction_q0.25",
-        "test/prediction_q0.75",
+        "train/prediction_interval_lower",
+        "train/prediction_interval_upper",
+        "test/prediction_interval_lower",
+        "test/prediction_interval_upper",
     }

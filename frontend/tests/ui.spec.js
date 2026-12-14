@@ -88,10 +88,10 @@ test("Europe map shows XGBoost directly and switches monthly predictions", async
   await expect(page.locator("#year-select")).toHaveValue("2026");
   await expect(page.locator("#month-select")).toHaveValue("11");
   await expect(page.locator("#map-legend .legend-filter")).toHaveText([
-    "0–0.5",
+    "0",
     "1–4",
-    "5–10",
-    "11+",
+    "4–10",
+    "10+",
     "No data",
   ]);
   await expect(page.locator(".region-case-count > strong")).toHaveText("8");
@@ -441,4 +441,54 @@ test("gzipped metadata preserves accents and supports accent-insensitive search"
   await expect(page.locator("#region-search-results strong")).toHaveText("Látina");
   await page.locator("#region-search-form").press("Enter");
   await expect(page.locator("#region-panel-title")).toHaveText("Látina");
+});
+
+test("fractional predictions match the legend at inclusive upper boundaries", async ({ page }) => {
+  const cases = [
+    [0.5, "zero"],
+    [0.7, "few"],
+    [4, "few"],
+    [4.5, "few"],
+    [4.501, "some"],
+    [10, "some"],
+    [10.2, "some"],
+    [10.5, "some"],
+    [10.501, "most"],
+  ];
+  const periods = cases.map((_, index) => ({
+    year: 2026,
+    month: index + 1,
+    partition: "test",
+    has_prediction: true,
+    has_target: false,
+  }));
+  await page.route("**/api/run?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const month = Number(query.get("month") || 1);
+    return route.fulfill({
+      json: {
+        model: "XGBoost",
+        periods,
+        period: { year: 2026, month },
+        rows: [{ nuts_id: "ITI44", year: 2026, month, predicted_cases: cases[month - 1][0] }],
+      },
+    });
+  });
+  await page.reload();
+  await expect(page.locator("#startup-screen")).toBeHidden();
+  await expect(page.locator("#map-legend .legend-filter")).toHaveText([
+    "0",
+    "1–4",
+    "4–10",
+    "10+",
+    "No data",
+  ]);
+  for (const [index, [value, level]] of cases.entries()) {
+    await page.locator("#month-select").selectOption(String(index + 1));
+    await expect(page.locator('[data-raw-region="ITI44"]')).toHaveAttribute(
+      "data-case-level",
+      level,
+    );
+    await expect(page.locator(".region-case-count > strong")).toHaveText(String(value));
+  }
 });

@@ -529,9 +529,12 @@ test("manual regional entries sum by country and month and country colors use te
     [5, "zero"],
     [6, "few"],
     [40, "few"],
-    [41, "some"],
+    [41, "few"],
+    [45, "few"],
+    [46, "some"],
     [100, "some"],
-    [101, "most"],
+    [105, "some"],
+    [106, "most"],
   ]) {
     await page.locator("#forecast-current-cases").fill(String(value));
     await page.getByRole("radio", { name: "Whole country", exact: true }).check();
@@ -546,21 +549,21 @@ test("manual regional entries sum by country and month and country colors use te
   await page.getByRole("radio", { name: "Whole country", exact: true }).check();
   await expect(page.locator(".forecast-legend-bin")).toHaveText([
     "0–5",
-    "6–40",
-    "41–100",
-    "101+",
+    ">5–45",
+    ">45–105",
+    ">105",
     "No data",
   ]);
   await page.locator("#forecast-month").fill("2026-07");
   await expect(page.locator("#forecast-reported-cases")).toHaveText("No data");
   await page.locator("#forecast-month").fill("2026-06");
-  await expect(page.locator("#forecast-reported-cases")).toHaveText("101");
+  await expect(page.locator("#forecast-reported-cases")).toHaveText("106");
   await page.getByRole("radio", { name: "NUTS3 region", exact: true }).check();
   await expect(page.locator(".forecast-legend-bin")).toHaveText([
-    "0–0.5",
+    "0",
     "1–4",
-    "5–10",
-    "11+",
+    "4–10",
+    "10+",
     "No data",
   ]);
   await page.getByRole("button", { name: "Clear this month’s data", exact: true }).click();

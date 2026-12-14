@@ -33,7 +33,10 @@ Prediction mode displays the XGBoost expected case counts. The controls contain
 the model label, mode button, and separate year/month menus, with matching heights
 and aligned bottom edges. Periods come from the actual output, including historical
 train/test estimates; the UI does not invent future forecasts. Missing regions
-remain “No data”. Case counts use the classes 0–0.5, 1–4, 5–10, and 11+.
+remain “No data”. The legend labels are `0`, `1–4`, `4–10`, and `10+`.
+Colors use the exact intervals `[0, 0.5]`, `(0.5, 4.5]`, `(4.5, 10.5]`, and
+`(10.5, ∞)`. Values are not floored or rounded to choose a color. For example,
+4.5 belongs to the `1–4` color, and 10.2 belongs to the `4–10` color.
 
 Search region details by NUTS code, name, or country. Selecting a result centers
 the map. Map colors and rankings follow the selected period and mode.
@@ -188,9 +191,9 @@ or changing the selected month/area cancels pending requests; stale responses
 cannot restore an outdated result. Switching back to an unchanged draft restores
 its result without another inference request. Reloading clears drafts/results.
 
-NUTS3 colors use the first map's reported-count cutoffs: 0–0.5, 1–4, 5–10,
-and 11+. Country cutoffs are **10×** the regional numeric cutoffs: **0–5,
-6–40, 41–100, 101+**. Country colors use summed counts, with no averaging or
+NUTS3 colors use the first map's numeric cutoffs: 0.5, 4.5, and 10.5.
+Country cutoffs remain **10×** the regional cutoffs: 5, 45, and 105, with legend
+labels `0–5`, `>5–45`, `>45–105`, and `>105`. Country colors use summed counts, with no averaging or
 normalization. The legend switches with the geographic scope. Partial national
 sums and count coverage appear in details; country colors require a count for
 every NUTS3 region, so missing regions are never silently counted as zero.

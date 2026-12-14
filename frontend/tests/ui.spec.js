@@ -72,9 +72,9 @@ test("Europe map shows XGBoost directly and switches monthly predictions", async
             month,
             target: 0,
             predicted_cases: 0,
-            prediction_lower: null,
-            prediction_upper: null,
-            interval_status: "crossed",
+            prediction_lower: 0,
+            prediction_upper: 10,
+            interval_status: "available",
             partition: "test",
           },
         ],
@@ -169,8 +169,7 @@ test("Europe map shows XGBoost directly and switches monthly predictions", async
   expect(tooltip.x + tooltip.width).toBeLessThanOrEqual(viewport.x + viewport.width);
   expect(tooltip.y + tooltip.height).toBeLessThanOrEqual(viewport.y + viewport.height);
   await hoverRegion("FR101");
-  await expect(page.locator(".tooltip-interval strong")).toHaveText("Not available");
-  await expect(page.locator(".tooltip-interval small")).toContainText("lower quantile exceeds");
+  await expect(page.locator(".tooltip-interval strong")).toHaveText("0–10 cases");
   await page.locator("#month-select").selectOption("10");
   await expect(page.locator(".region-case-count > strong")).toHaveText("2");
   await expect(page.locator(".region-interval strong")).toHaveText("0–4 cases");

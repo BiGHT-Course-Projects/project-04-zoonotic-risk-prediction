@@ -133,13 +133,13 @@ def test_prefers_latest_weighted_monthly_point_run(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("column", ["prediction", "predicted_cases"])
-def test_negative_predictions_pass_through_without_changing_file(tmp_path, column):
+def test_negative_predictions_are_clipped_without_changing_file(tmp_path, column):
     path = tmp_path / "predictions.parquet"
     pl.DataFrame({"nuts_id": ["IT001"], "year": [2025], column: [-2.4]}).write_parquet(
         path
     )
     original = path.read_bytes()
-    assert server.read_run(path)["rows"][0]["predicted_cases"] == -2.4
+    assert server.read_run(path)["rows"][0]["predicted_cases"] == 0
     assert path.read_bytes() == original
 
 
@@ -217,7 +217,6 @@ def test_matching_unweighted_interval_stays_separate_from_weighted_estimate(
 @pytest.mark.parametrize(
     ("change", "expected"),
     [
-        ("crossed", "crossed"),
         ("nan", "invalid"),
         ("target", "mismatched"),
         ("origin", "missing"),
@@ -231,9 +230,7 @@ def test_invalid_or_unmatched_quantiles_are_not_displayed(
 
     path = paired_quantile_runs["quantile"]
     frame = pl.read_parquet(path)
-    if change == "crossed":
-        frame = frame.with_columns(pl.lit(10.0).alias("prediction_q0.05"))
-    elif change == "nan":
+    if change == "nan":
         frame = frame.with_columns(pl.lit(float("nan")).alias("prediction_q0.05"))
     elif change == "target":
         frame = frame.with_columns(pl.lit(100).alias("target"))
@@ -247,6 +244,20 @@ def test_invalid_or_unmatched_quantiles_are_not_displayed(
     assert row["interval_status"] == expected
     assert row["prediction_lower"] is None and row["prediction_upper"] is None
     json.dumps(result, allow_nan=False)
+
+
+def test_crossed_and_negative_quantiles_are_processed(paired_quantile_runs):
+    path = paired_quantile_runs["quantile"]
+    frame = pl.read_parquet(path).with_columns(
+        pl.lit(10.0).alias("prediction_q0.05"),
+        pl.lit(-2.0).alias("prediction_q0.95"),
+    )
+    frame.write_parquet(path)
+    original = path.read_bytes()
+    row = server.read_run(paired_quantile_runs["point"])["rows"][0]
+    assert row["interval_status"] == "available"
+    assert (row["prediction_lower"], row["prediction_upper"]) == (0.0, 10.0)
+    assert path.read_bytes() == original
 
 
 @pytest.mark.parametrize("change", ["split", "dataset", "weighted"])

@@ -125,3 +125,38 @@ Hydra creates a timestamped artifact directory at
 configuration, `model.joblib`, `feature_names.json`, `predictions.parquet`, and
 `train.log`. See `outputs/README.md` for artifact details and
 `src/zoonotic_risk_prediction/modeling/README.md` for the modeling contracts.
+
+
+## Predict from the page-two inputs
+
+```bash
+uv run python scripts/inference_ui.py payload.json
+```
+
+This loads the current saved weighted model and prints a JSON case estimate.
+The input contains `observation_month`, `horizon: 1`, and the 28 numeric form
+`features` in the units displayed on page two. `--run-dir` selects another
+compatible saved run. The website uses the same function through
+`POST /api/predict-location`, served by `scripts/serve_ui.py`.
+
+## Forecast from the page-three inputs
+
+Start the same local server with `uv run python scripts/serve_ui.py`.
+`POST /api/predict-forecast` accepts `scope` (`region`), `nuts_id`,
+`observation_month` (YYYY-MM), `horizon` (1), `current_human_count`, and
+`human_count_lag_12`. It uses the matching public-feature row from the input
+Parquet named by the saved model config, preserving training transforms and
+overriding only the two case counts. `GET /api/forecast-options` lists the
+available observation months and regions. This uses saved public features;
+monthly data fetching is not connected. Reusable inference lives in
+`models/forecast_prediction.py` and shares model loading/output handling with
+`models/location_prediction.py`.
+
+Country forecasts use `GET /api/forecast-template?country=IT&observation_month=2026-06`
+to download an empty, dated template for every official NUTS3 region.
+`POST /api/predict-country` accepts `country_code`, `observation_month`,
+`horizon: 1`, and a `csv` string (up to 1 MB). Every regional case-count pair
+is required. The server validates the full roster and date labels, joins the
+matching public features, predicts all regions in one batch, and returns their
+estimates and national sum. Comma/semicolon-separated UTF-8 CSVs are accepted.
+Uploads are not persisted.

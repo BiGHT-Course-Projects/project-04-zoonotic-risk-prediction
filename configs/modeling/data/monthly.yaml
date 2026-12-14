@@ -1,0 +1,4 @@
+input_path: data/preprocessed/features_nuts3_2010-2026_h1_seed0_all.parquet
+target_column: target
+metadata_columns: [nuts_id, year, month, origin_year, origin_month]
+drop_incomplete_rows: false

@@ -9,8 +9,10 @@ import wandb
 from hydra.utils import instantiate
 from omegaconf import DictConfig, OmegaConf
 from wandb.sdk.wandb_run import Run
-from xgboost import XGBRegressor
+from xgboost import XGBClassifier, XGBRegressor
 
+from zoonotic_risk_prediction.modeling.bins import CountBins
+from zoonotic_risk_prediction.modeling.classification import train_classifier
 from zoonotic_risk_prediction.modeling.data import load_tabular_dataset, to_model_arrays
 from zoonotic_risk_prediction.modeling.evaluation import (
     count_metrics,
@@ -64,6 +66,7 @@ def _run_name(cfg: DictConfig) -> str:
     label = {
         "NegativeBinomialRegressor": "neg-bin",
         "XGBRegressor": "xgboost",
+        "XGBClassifier": "xgboost-classifier",
     }.get(model_name, model_name.lower())
     if model_name == "XGBRegressor" and model.get("objective") == "reg:quantileerror":
         label = "xgboost-quantile"
@@ -73,6 +76,12 @@ def _run_name(cfg: DictConfig) -> str:
 
 def run_training(cfg: DictConfig) -> Path:
     """Load data, split, fit, predict, and persist one configured experiment."""
+    task = cfg.get("task")
+    task_type = str(task.get("type")) if isinstance(task, DictConfig) else "regression"
+    if task is not None and not isinstance(task, DictConfig):
+        raise TypeError("The task configuration must be a mapping")
+    if task_type not in {"regression", "classification"}:
+        raise ValueError(f"Unknown modeling task: {task_type}")
     tracking = cfg.get("tracking")
     if tracking is not None and tracking.enabled:
         with wandb.init(
@@ -98,6 +107,30 @@ def _run_training(cfg: DictConfig, run: Run | None = None) -> Path:
         drop_incomplete_rows=bool(data_config.get("drop_incomplete_rows", False)),
     )
     split = split_dataset(dataset, instantiate(split_config))
+    task = cfg.get("task")
+    if isinstance(task, DictConfig) and task.get("type") == "classification":
+        weighting = _required_config(training_config, "weighting")
+        if weighting.enabled:
+            raise ValueError("Use training.classification_weighting for classification")
+        classification_weighting = _required_config(
+            training_config, "classification_weighting"
+        )
+        bins = instantiate(_required_config(cfg, "bins"))
+        if not isinstance(bins, CountBins):
+            raise TypeError("Classification requires a CountBins configuration")
+        classifier = instantiate(model_config)
+        if not isinstance(classifier, XGBClassifier):
+            raise TypeError("Classification requires an XGBClassifier model")
+        return train_classifier(
+            dataset,
+            split,
+            classifier,
+            bins,
+            _project_path(str(cfg.output_dir)),
+            weighting_method=str(classification_weighting.method),
+            weighting_alpha=float(classification_weighting.alpha),
+            run=run,
+        )
     train_features, train_target = to_model_arrays(dataset, split.train)
     weighting_config = _required_config(training_config, "weighting")
     weights = (
@@ -108,6 +141,8 @@ def _run_training(cfg: DictConfig, run: Run | None = None) -> Path:
     # Hydra constructs the configured model; quantile XGBoost has one output
     # column per quantile, while other regressors return one prediction column.
     model = instantiate(model_config)
+    if isinstance(model, XGBClassifier):
+        raise TypeError("XGBClassifier requires task=classification")
     columns = (
         prediction_columns(model) if isinstance(model, XGBRegressor) else ["prediction"]
     )

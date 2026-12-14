@@ -1,0 +1,114 @@
+.map-loading {
+  position: absolute;
+  inset: 0;
+  background: #0b1421;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  z-index: 9;
+  gap: 11px;
+  color: #7e9bb5;
+  font-size: 11px;
+}
+
+.map-loading strong {
+  font-size: 13px;
+  font-weight: 500;
+  color: #bfd3e7;
+}
+
+.loading-ring {
+  height: 30px;
+  width: 30px;
+  border: 2px solid #22394c;
+  border-top-color: var(--cyan);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin-bottom: 5px;
+}
+
+.startup-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg);
+  border-radius: 11px;
+}
+
+.startup-card {
+  width: min(440px, 100%);
+  padding: 32px;
+  border: 1px solid #2c4256;
+  border-radius: 16px;
+  background: #101d2b;
+  box-shadow: 0 20px 80px #0005;
+}
+
+.startup-eyebrow {
+  color: var(--focus-accent);
+  font-size: 11px;
+  letter-spacing: 0.15em;
+}
+
+.startup-card h2 {
+  margin: 18px 0 12px;
+  font-size: 24px;
+}
+
+.startup-card p {
+  color: #c6d6e4;
+  min-height: 38px;
+}
+
+.startup-card progress {
+  display: block;
+  width: 100%;
+  height: 9px;
+  margin: 20px 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  accent-color: var(--focus-accent);
+  background: #263c4e;
+}
+
+.startup-card progress::-webkit-progress-bar {
+  background: #263c4e;
+  border-radius: 8px;
+}
+
+.startup-card progress::-webkit-progress-value {
+  background: var(--focus-accent);
+  border-radius: 8px;
+  transition: width 0.2s;
+}
+
+.startup-card progress::-moz-progress-bar {
+  background: var(--focus-accent);
+}
+
+.startup-card small {
+  display: block;
+  color: #a9bfce;
+  line-height: 1.6;
+}
+
+.startup-card button {
+  margin-top: 20px;
+  padding: 10px 16px;
+  border: 1px solid var(--focus-accent);
+  border-radius: 7px;
+  background: #1a3549;
+  color: #edf5fb;
+  cursor: pointer;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

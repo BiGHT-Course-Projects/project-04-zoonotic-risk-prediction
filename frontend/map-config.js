@@ -1,0 +1,20 @@
+// Central and southern Europe, in the browser map's Mercator coordinates.
+export const INITIAL_VIEW = Object.freeze({ x: -150, y: -790, w: 610, h: 390 });
+export const MAP_SCALE = 650;
+export const MIN_VIEW_WIDTH = 60;
+export const MAX_VIEW_WIDTH = 1500;
+export const REGION_FIT_PADDING = 3;
+export const MIN_REGION_VIEW_WIDTH = 45;
+export const CENTER_ANIMATION_MS = 550;
+export const DRAG_THRESHOLD = 3;
+export const FORECAST_DRAG_THRESHOLD_PX = 4;
+export const FORECAST_MIN_VIEW_WIDTH = 35;
+export const WHEEL_ZOOM_STEP = 1.13;
+export const ZOOM_STEP = 0.75;
+export const TOOLTIP_GAP_PX = 14;
+export const TOOLTIP_MARGIN_PX = 8;
+export const REQUEST_TIMEOUT_MS = 60000;
+export const GEOMETRY_BATCH_SIZE = 20;
+export const DRAW_PROGRESS_START = 55;
+export const DRAW_PROGRESS_RANGE = 35;
+export const SEARCH_RESULT_LIMIT = 10;

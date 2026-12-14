@@ -10,6 +10,7 @@ import joblib
 import numpy as np
 from omegaconf import OmegaConf
 
+from zoonotic_risk_prediction.modeling.postprocessing import clip_point_predictions
 from zoonotic_risk_prediction.modeling.training import predict_regressor
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -156,7 +157,7 @@ def predict_cases(model, matrix, weighted, target):
         raise ValueError("The model did not return a finite point prediction")
     raw = float(prediction[0])
     return {
-        "predicted_cases": max(0.0, raw),
+        "predicted_cases": float(clip_point_predictions(prediction)[0]),
         "raw_prediction": raw,
         "clipped_to_zero": raw < 0,
         "model": "XGBoost",

@@ -46,7 +46,7 @@ The server exposes `/api/runs` with only the selected run and
 `/api/run?id=DATE/TIME&year=YYYY&month=MM` for period data. It reads Parquet without loading the saved model. Static files
 are served from `frontend/`.
 
-Negative expected case counts are displayed as zero in the UI only. Saved training outputs and model evaluation values are unchanged.
+Negative expected case counts are clipped to zero using the shared post-processing function. Raw saved predictions remain available for explanations.
 
 ## Prediction intervals
 
@@ -63,8 +63,9 @@ weighted model's mean and nominal coverage is not a calibration guarantee.
 
 The server matches the data and split configuration, region, target period,
 origin metadata, partition and observed target before attaching bounds. Missing,
-non-finite, crossed or mismatched bounds are unavailable, never reordered.
-Negative bounds are floored at zero in the UI only and labeled when clipped.
+non-finite or mismatched bounds are unavailable. Crossed endpoints are reordered
+and negative bounds are clipped to zero using shared post-processing, including
+for older saved runs. Raw saved quantiles remain unchanged.
 Changing year/month updates the interval; observed-data mode hides it.
 
 ## SHAP features

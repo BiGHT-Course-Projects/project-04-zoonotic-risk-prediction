@@ -179,6 +179,47 @@ See the
 [configuration guide](../../../configs/README.md) for setup and
 [outputs/README.md](../../../outputs/README.md) for artifact details.
 
+## Quantile interval calibration
+
+After training a quantile model with 5th and 95th percentile predictions, fit
+an unweighted, non-shrinking conformal expansion on the saved 2024 validation
+rows with:
+
+```bash
+uv run python scripts/calibrate_quantile_interval.py \
+  outputs/train/quantile_calibration_2024/weighted/predictions.parquet \
+  outputs/train/quantile_calibration_2024/weighted/calibration_2024.json
+```
+
+The script orders crossed endpoints and calculates the finite-sample 90% rank
+of the nonnegative distances outside those intervals. It stores the expansion,
+source and calibration-year diagnostics as JSON without overwriting an existing
+artifact. Apply it to new quantile predictions using
+`IntervalCalibration.apply`; this must use the exact same model and endpoint
+quantiles:
+
+```python
+import json
+from pathlib import Path
+
+from zoonotic_risk_prediction.modeling.interval_calibration import IntervalCalibration
+
+saved = json.loads(Path("calibration_2024.json").read_text())
+calibration = IntervalCalibration(
+    coverage=saved["target_coverage"],
+    adjustment=saved["expansion"],
+    sample_count=saved["calibration_rows"],
+    rank=saved["finite_sample_rank"],
+)
+calibrated_lower, calibrated_upper = calibration.apply(predicted_q05, predicted_q95)
+```
+
+Diagnostics on the calibration year are in-sample and are not an
+independent coverage assessment. The method targets overall marginal coverage;
+the usual split-conformal guarantee requires exchangeability and is not
+automatically valid for dependent spatial time series. It does not guarantee
+coverage within bins defined by observed case counts.
+
 ## XGBoost quantiles and explanations
 
 Run point and quantile models as separate experiments on the same dataset and

@@ -10,23 +10,21 @@
     />
     <title>WNV Prediction</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="styles.css?v=case-baseline-05" />
-    <script src="region-features.js?v=3" defer></script>
-    <script src="data.js?v=clean-1" defer></script>
-    <script src="app.js?v=case-baseline-05" defer></script>
+    <link rel="stylesheet" href="styles.css?v=review-01" />
+    <link rel="stylesheet" href="map.css?v=review-01" />
+    <link rel="stylesheet" href="map-controls.css?v=review-01" />
+    <link rel="stylesheet" href="region-panel.css?v=review-01" />
+    <link rel="stylesheet" href="map-loading.css?v=review-01" />
+    <link rel="stylesheet" href="location.css?v=review-01" />
+    <link rel="stylesheet" href="forecast.css?v=review-01" />
+    <link rel="stylesheet" href="video.css?v=tutorial-01" />
+    <script type="module" src="app.js?v=review-01"></script>
+    <script type="module" src="navigation.js?v=review-01"></script>
+    <script type="module" src="location-preview.js?v=review-01"></script>
+    <script type="module" src="forecast.js?v=review-01"></script>
   </head>
   <body>
-    <section id="startup-screen" class="startup-screen" aria-labelledby="startup-title">
-      <div class="startup-card">
-        <span class="startup-eyebrow">WEST NILE FEVER MAP</span>
-        <h2 id="startup-title">Preparing your map</h2>
-        <p id="startup-message" role="status">Connecting to training data…</p>
-        <progress id="startup-progress" max="100" value="0" aria-label="Map loading progress"></progress>
-        <small id="startup-hint">Detailed region boundaries can take a moment to load.</small>
-        <button id="startup-retry" type="button" hidden onclick="location.reload()">Try again</button>
-      </div>
-    </section>
-    <main id="main" class="map-only" inert aria-busy="true">
+    <main id="main">
       <header class="map-topbar">
         <div class="map-title">
           <div class="partner-logos" aria-label="LiGHT and World Health Organization">
@@ -35,67 +33,592 @@
           </div>
           <h1>West Nile Fever Risk Prediction Model</h1>
         </div>
-        <div class="map-options">
-          <label class="training-control">Training run<select id="run-select" disabled><option>Loading…</option></select><small id="model-label"></small></label>
-          <div id="prediction-metrics" class="prediction-metrics" role="group" aria-label="Prediction metric" hidden><button id="metric-risk" type="button">Risk</button><button id="metric-cases" type="button">Expected cases</button></div>
+      </header>
+      <nav class="workspace-nav" aria-label="Prediction views">
+        <button id="map-view-button" type="button" aria-pressed="true" aria-controls="map-view">
+          Europe map
+        </button>
+        <button
+          id="location-view-button"
+          type="button"
+          aria-pressed="false"
+          aria-controls="location-view"
+        >
+          Other location
+        </button>
+        <button
+          id="forecast-view-button"
+          type="button"
+          aria-pressed="false"
+          aria-controls="forecast-view"
+        >
+          Forecast with your data
+        </button>
+        <button
+          id="video-view-button"
+          type="button"
+          aria-pressed="false"
+          aria-controls="video-view"
+        >
+          Tutorial
+        </button>
+      </nav>
+      <section id="map-view" aria-label="Europe map">
+        <div id="map-options" class="map-options">
+          <div class="training-control" aria-label="Model">
+            <span>Model</span>
+            <strong id="model-label">XGBoost</strong>
+          </div>
           <div class="mode-info">
-            <button class="mode-chip" id="mode-chip" type="button" aria-describedby="mode-description"><span class="mode-led"></span><span id="mode-label">DATA MODE</span></button>
+            <button
+              class="mode-chip"
+              id="mode-chip"
+              type="button"
+              aria-describedby="mode-description"
+            >
+              <span class="mode-led"></span>
+              <span id="mode-label">DATA MODE</span>
+            </button>
             <div class="mode-description" id="mode-description" role="tooltip"></div>
           </div>
-          <label class="year-control"><span class="sr-only">Year to visualize</span><i data-icon="calendar"></i><select id="year-select" disabled aria-label="Year to visualize"><option>Loading…</option></select><i data-icon="chevron-down"></i></label>
+          <div class="map-date-controls">
+            <label class="calendar-field">
+              <span>Year</span>
+              <span class="year-control">
+                <i data-icon="calendar"></i>
+                <select id="year-select" disabled aria-label="Year to visualize">
+                  <option>Loading…</option>
+                </select>
+                <i data-icon="chevron-down"></i>
+              </span>
+            </label>
+            <label id="month-control" class="calendar-field month-control" hidden>
+              <span>Month</span>
+              <span class="year-control">
+                <i data-icon="calendar"></i>
+                <select id="month-select" disabled aria-label="Month to visualize">
+                  <option>Loading…</option>
+                </select>
+                <i data-icon="chevron-down"></i>
+              </span>
+            </label>
+          </div>
         </div>
-      </header>
-        <section class="raw-boundary-card" aria-label="European NUTS3 risk map">
-          <div class="raw-map-viewport">
-            <div class="map-loading" id="raw-map-loading">
-              <span class="loading-ring"></span>
-              <strong>Loading official boundaries</strong>
+        <section id="startup-screen" class="startup-screen" aria-labelledby="startup-title">
+          <div class="startup-card">
+            <span class="startup-eyebrow">WEST NILE FEVER MAP</span>
+            <h2 id="startup-title">Preparing your map</h2>
+            <p id="startup-message" role="status">Connecting to training data…</p>
+            <progress
+              id="startup-progress"
+              max="100"
+              value="0"
+              aria-label="Map loading progress"
+            ></progress>
+            <small id="startup-hint">Detailed region boundaries can take a moment to load.</small>
+            <button id="startup-retry" type="button" hidden onclick="location.reload()">
+              Try again
+            </button>
+          </div>
+        </section>
+        <div id="map-content" inert aria-busy="true">
+          <section class="raw-boundary-card" aria-label="European NUTS3 risk map">
+            <div class="raw-map-viewport">
+              <div class="map-loading" id="raw-map-loading">
+                <span class="loading-ring"></span>
+                <strong>Loading official boundaries</strong>
+              </div>
+              <svg
+                id="raw-boundary-map"
+                role="group"
+                aria-label="Interactive map of European NUTS3 regions"
+                tabindex="0"
+              ></svg>
 
+              <div class="map-controls">
+                <button
+                  class="map-control"
+                  id="raw-reset-view"
+                  aria-label="Reset raw map to Europe view"
+                  title="Reset view"
+                >
+                  <i data-icon="crosshair"></i>
+                </button>
+                <div class="zoom-controls">
+                  <button class="map-control" id="raw-zoom-in" aria-label="Zoom in on raw map">
+                    <i data-icon="plus"></i>
+                  </button>
+                  <button class="map-control" id="raw-zoom-out" aria-label="Zoom out on raw map">
+                    <i data-icon="minus"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="map-legend" id="map-legend" aria-label="Map legend"></div>
+              <div id="raw-map-tooltip" class="map-tooltip" hidden></div>
             </div>
-            <svg
-              id="raw-boundary-map"
-              viewBox="-150 -790 610 390"
-              role="group"
-              aria-label="Interactive map of European NUTS3 regions"
-              tabindex="0"
-            ></svg>
+            <aside class="region-panel" id="region-panel" aria-labelledby="region-panel-title">
+              <div class="region-panel-top">
+                <span>REGION DETAILS</span>
+                <button
+                  id="focus-region"
+                  aria-label="Zoom to selected region"
+                  title="Zoom to selected region"
+                >
+                  <i data-icon="crosshair"></i>
+                </button>
+              </div>
+              <form id="region-search-form" class="region-search" role="search">
+                <label for="region-search-input">Find a NUTS region</label>
+                <input
+                  id="region-search-input"
+                  type="search"
+                  placeholder="Region name or NUTS code"
+                  autocomplete="off"
+                  aria-controls="region-search-results"
+                  disabled
+                />
+                <div
+                  id="region-search-results"
+                  class="region-search-results"
+                  aria-live="polite"
+                  hidden
+                ></div>
+              </form>
+              <div id="region-panel-content" aria-live="polite"></div>
+            </aside>
+            <footer class="map-footer">
+              <span>
+                <span class="tiny-dot blue"></span>
+                <span id="raw-map-status">Waiting for source data…</span>
+              </span>
+              <span>Scroll to zoom · Drag to explore</span>
+            </footer>
+          </section>
 
-            <div class="map-controls">
-              <button
-                class="map-control"
-                id="raw-reset-view"
-                aria-label="Reset raw map to Europe view"
-                title="Reset view"
-              >
-                <i data-icon="crosshair"></i>
+          <div class="attribution">
+            <span id="data-caption">ECDC reported human cases</span>
+            <span>·</span>
+            NUTS 2021 · © EuroGeographics
+          </div>
+        </div>
+      </section>
+
+      <section id="location-view" class="location-view" aria-labelledby="location-title" hidden>
+        <div class="location-heading">
+          <div>
+            <span class="section-eyebrow">MANUAL PREDICTION</span>
+            <h2 id="location-title">Explore another location</h2>
+            <p>
+              Complete all fields to run the saved European XGBoost model. This model predicts one
+              month ahead.
+            </p>
+          </div>
+          <span class="preview-tag">XGBoost</span>
+        </div>
+        <div class="location-layout">
+          <form
+            id="location-form"
+            class="location-form"
+            aria-label="Location and prediction features"
+          >
+            <fieldset class="feature-card">
+              <legend>Location &amp; timing</legend>
+              <div class="feature-grid">
+                <label class="feature-field" for="location-country">
+                  Country
+                  <input
+                    id="location-country"
+                    name="country"
+                    type="text"
+                    placeholder="e.g. Tanzania"
+                    autocomplete="country-name"
+                    maxlength="100"
+                    pattern=".*\S.*"
+                    required
+                  />
+                </label>
+                <label class="feature-field" for="location-region">
+                  Region or area
+                  <input
+                    id="location-region"
+                    name="region"
+                    type="text"
+                    placeholder="e.g. Dar es Salaam"
+                    autocomplete="address-level1"
+                    maxlength="150"
+                    pattern=".*\S.*"
+                    required
+                  />
+                </label>
+                <label class="feature-field" for="location-month">
+                  Observation month
+                  <input
+                    id="location-month"
+                    name="observation_month"
+                    type="month"
+                    min="0001-01"
+                    max="9999-12"
+                    required
+                  />
+                </label>
+                <label class="feature-field" for="location-horizon">
+                  Predict for
+                  <select id="location-horizon" name="horizon" required>
+                    <option value="1">1 month ahead</option>
+                    <option value="2" disabled>2 months ahead · model unavailable</option>
+                    <option value="3" disabled>3 months ahead · model unavailable</option>
+                  </select>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="feature-card">
+              <legend>Case history</legend>
+              <p id="location-history-period" class="feature-hint">
+                Enter the observation month’s case count and the forecast month’s count one year
+                earlier.
+              </p>
+              <div id="case-history-fields" class="feature-grid"></div>
+            </fieldset>
+
+            <fieldset class="feature-card">
+              <legend>Climate &amp; environment</legend>
+              <p class="feature-hint">
+                Monthly averages for your area. Enter a value for every measurement.
+              </p>
+              <div id="climate-fields" class="feature-grid"></div>
+            </fieldset>
+
+            <fieldset class="feature-card">
+              <legend>Population &amp; land use</legend>
+              <p class="feature-hint">Use original values in the units shown.</p>
+              <div id="population-fields" class="feature-grid"></div>
+            </fieldset>
+
+            <fieldset class="feature-card">
+              <legend>Birds &amp; mosquitoes</legend>
+              <p class="feature-hint">
+                Observations from the preceding month. Record counts refer to reports, not numbers
+                of animals. Choose “Observed” and enter at least 1 record, or “Not observed” to set
+                the count to 0 automatically.
+              </p>
+              <div id="animal-fields" class="animal-fields"></div>
+            </fieldset>
+
+            <div class="preview-actions">
+              <button class="preview-submit" type="submit">
+                Predict cases
+                <span aria-hidden="true">→</span>
               </button>
-              <div class="zoom-controls">
-                <button class="map-control" id="raw-zoom-in" aria-label="Zoom in on raw map">
-                  <i data-icon="plus"></i></button
-                ><button class="map-control" id="raw-zoom-out" aria-label="Zoom out on raw map">
+              <button class="preview-reset" type="reset">Clear inputs</button>
+              <p>Uses the saved model through the Python prediction server.</p>
+            </div>
+          </form>
+
+          <aside class="preview-result" aria-labelledby="preview-result-title">
+            <div class="preview-result-top">
+              <h3 id="preview-result-title">Model prediction</h3>
+              <span class="preview-tag">XGBoost</span>
+            </div>
+            <p id="preview-location" class="preview-location">Your location</p>
+            <p id="preview-period" class="preview-period">1 month ahead</p>
+            <div class="preview-case-count">
+              <span>Predicted cases</span>
+              <strong id="preview-cases">—</strong>
+              <small id="preview-cases-note">Your model estimate will appear here.</small>
+            </div>
+            <p id="preview-status" class="preview-status" role="status">
+              Complete every field, then predict cases for the next month.
+            </p>
+          </aside>
+        </div>
+      </section>
+      <section id="forecast-view" class="forecast-view" aria-labelledby="forecast-title" hidden>
+        <div class="location-heading forecast-heading">
+          <div>
+            <span class="section-eyebrow">LOCAL SURVEILLANCE</span>
+            <h2 id="forecast-title">Forecast with your data</h2>
+            <p>
+              Select an observation month and enter case counts for one NUTS3 region, or upload a
+              completed regional CSV for a whole country. XGBoost combines your counts with saved
+              public features to predict cases one month ahead.
+            </p>
+          </div>
+          <span class="preview-tag">XGBoost</span>
+        </div>
+        <p id="forecast-data-note" class="forecast-data-note">
+          Uses saved public features. Loading available observation months…
+        </p>
+
+        <div class="forecast-toolbar">
+          <div class="forecast-period-controls" role="group" aria-label="Forecast period">
+            <label class="feature-field" for="forecast-month">
+              Observation month
+              <input
+                id="forecast-month"
+                name="month"
+                form="forecast-form"
+                type="month"
+                min="0001-01"
+                max="9999-12"
+                required
+              />
+            </label>
+            <label class="feature-field" for="forecast-horizon">
+              Months ahead
+              <select id="forecast-horizon" name="horizon" form="forecast-form" required>
+                <option value="1">1 month ahead</option>
+                <option value="2" disabled>2 months ahead · model unavailable</option>
+                <option value="3" disabled>3 months ahead · model unavailable</option>
+              </select>
+            </label>
+          </div>
+          <fieldset class="forecast-scope">
+            <legend>Add data for</legend>
+            <label>
+              <input type="radio" name="forecast-scope" value="country" />
+              <span>Whole country</span>
+            </label>
+            <label>
+              <input type="radio" name="forecast-scope" value="region" checked />
+              <span>NUTS3 region</span>
+            </label>
+          </fieldset>
+          <span id="forecast-entry-count" class="forecast-entry-count" role="status">
+            0 areas completed
+          </span>
+          <label class="feature-field forecast-area-picker" for="forecast-area-select">
+            <span id="forecast-area-label">Find a NUTS3 region</span>
+            <select id="forecast-area-select" disabled>
+              <option value="">Loading areas…</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="forecast-layout">
+          <div class="forecast-map-card">
+            <div class="forecast-map-viewport">
+              <svg
+                id="forecast-map"
+                role="group"
+                aria-label="Select a NUTS3 region for your forecast"
+                tabindex="0"
+              ></svg>
+              <div id="forecast-map-message" class="forecast-map-message" role="status">
+                <p id="forecast-map-message-text">Loading available areas…</p>
+                <button id="forecast-map-retry" type="button" hidden>Try again</button>
+              </div>
+              <div class="forecast-map-controls" aria-label="Forecast map controls">
+                <button
+                  id="forecast-map-reset"
+                  class="map-control"
+                  type="button"
+                  aria-label="Reset forecast map"
+                  title="Reset view"
+                >
+                  <i data-icon="crosshair"></i>
+                </button>
+                <button
+                  id="forecast-map-zoom-in"
+                  class="map-control"
+                  type="button"
+                  aria-label="Zoom in on forecast map"
+                >
+                  <i data-icon="plus"></i>
+                </button>
+                <button
+                  id="forecast-map-zoom-out"
+                  class="map-control"
+                  type="button"
+                  aria-label="Zoom out on forecast map"
+                >
                   <i data-icon="minus"></i>
                 </button>
               </div>
             </div>
-            <div class="map-legend" id="map-legend" aria-label="Map legend"></div>
-            <div id="raw-map-tooltip" class="map-tooltip" hidden></div>
+            <div
+              id="forecast-map-key"
+              class="forecast-map-key"
+              aria-label="Reported case-count scale"
+            >
+              <span class="forecast-prediction-key">
+                <i aria-hidden="true"></i>
+                Prediction calculated
+              </span>
+            </div>
+            <div class="forecast-map-footer">
+              <span id="forecast-map-status" role="status">
+                Choose an area to add your case data.
+              </span>
+              <span>Drag to move · Scroll to zoom</span>
+            </div>
           </div>
-            <aside class="region-panel" id="region-panel" aria-labelledby="region-panel-title">
-              <div class="region-panel-top"><span>REGION DETAILS</span><button id="focus-region" aria-label="Zoom to selected region" title="Zoom to selected region"><i data-icon="crosshair"></i></button></div>
-              <form id="region-search-form" class="region-search" role="search">
-                <label for="region-search-input">Find a NUTS region</label>
-                <input id="region-search-input" type="search" placeholder="Region name or NUTS code" autocomplete="off" aria-controls="region-search-results" disabled>
-                <div id="region-search-results" class="region-search-results" aria-live="polite" hidden></div>
-              </form>
-              <div id="region-panel-content" aria-live="polite"></div>
-            </aside>
-          <footer class="map-footer">
-            <span><span class="tiny-dot blue"></span><span id="raw-map-status">Waiting for source data…</span></span>
-            <span>Scroll to zoom · Drag to explore</span>
-          </footer>
-        </section>
 
-      <div class="attribution"><span id="data-caption">ECDC reported human cases</span><span>·</span>NUTS 2021 · © EuroGeographics</div>
+          <aside class="forecast-panel" aria-labelledby="forecast-area-title">
+            <span class="section-eyebrow">YOUR CASE DATA</span>
+            <h3 id="forecast-area-title">Select a NUTS3 region</h3>
+            <p id="forecast-area-description" class="forecast-panel-description">
+              Click on the map or choose an area from the list above.
+            </p>
+            <p id="forecast-edit-period" class="forecast-edit-period" role="status">
+              Select an observation month above to enter data.
+            </p>
+            <section
+              id="forecast-reported-total"
+              class="forecast-reported-total"
+              aria-label="Country reported total"
+              aria-live="polite"
+              hidden
+            >
+              <span id="forecast-reported-country"></span>
+              <strong id="forecast-reported-cases"></strong>
+              <small id="forecast-reported-coverage"></small>
+            </section>
+            <form id="forecast-form" aria-label="Reported cases for the selected area">
+              <fieldset id="forecast-fields" class="forecast-fields" disabled>
+                <legend class="sr-only">Case history and forecast period</legend>
+                <label class="feature-field" for="forecast-current-cases">
+                  Cases in selected month
+                  <input
+                    id="forecast-current-cases"
+                    name="current_human_count"
+                    type="number"
+                    min="0"
+                    step="1"
+                    placeholder="e.g. 12"
+                    required
+                  />
+                </label>
+                <label class="feature-field" for="forecast-history-cases">
+                  <span id="forecast-history-label">Cases in forecast month last year</span>
+                  <input
+                    id="forecast-history-cases"
+                    name="human_count_lag_12"
+                    type="number"
+                    min="0"
+                    step="1"
+                    placeholder="e.g. 8"
+                    required
+                    aria-describedby="forecast-history-period"
+                  />
+                  <small id="forecast-history-period">
+                    Use the forecast month’s count one year earlier.
+                  </small>
+                </label>
+                <button id="forecast-submit" class="preview-submit" type="submit" disabled>
+                  <span id="forecast-submit-label">Predict cases</span>
+                  <span aria-hidden="true">→</span>
+                </button>
+                <button class="preview-reset" type="reset">Clear this month’s data</button>
+              </fieldset>
+            </form>
+            <form
+              id="forecast-country-form"
+              aria-label="Regional CSV for the selected country"
+              hidden
+            >
+              <fieldset id="forecast-country-fields" class="forecast-fields" disabled>
+                <legend class="sr-only">Country forecast CSV</legend>
+                <p id="forecast-csv-instructions" class="forecast-csv-instructions">
+                  Download the blank template and fill both case-count columns for every NUTS3
+                  region, or edit regions individually. Enter 0 for zero cases; blank counts are not
+                  accepted. Country totals follow your latest regional entries.
+                </p>
+                <button
+                  id="forecast-template-download"
+                  class="forecast-template-download"
+                  type="button"
+                >
+                  Download blank CSV
+                </button>
+                <label class="feature-field" for="forecast-csv-file">
+                  Upload your completed CSV
+                  <input
+                    id="forecast-csv-file"
+                    name="country_csv"
+                    type="file"
+                    accept=".csv,text/csv"
+                    required
+                  />
+                  <small id="forecast-csv-file-note">No file selected · maximum 1 MB</small>
+                </label>
+                <button id="forecast-country-submit" class="preview-submit" type="submit" disabled>
+                  <span id="forecast-country-submit-label">Predict whole country</span>
+                  <span aria-hidden="true">→</span>
+                </button>
+                <button class="preview-reset" type="reset">Clear this country’s data</button>
+              </fieldset>
+            </form>
+            <p id="forecast-error" class="forecast-error" role="alert" hidden></p>
+            <p id="forecast-form-hint" class="forecast-form-hint">
+              Select a month and an area, then complete all case-data fields. Use completed monthly
+              totals.
+            </p>
+            <div id="forecast-result" class="forecast-result" role="status" hidden>
+              <span id="forecast-result-label">Predicted human cases</span>
+              <strong id="forecast-result-cases">—</strong>
+              <p id="forecast-result-period"></p>
+              <small id="forecast-result-note"></small>
+              <div id="forecast-country-results" class="forecast-country-results" hidden>
+                <button
+                  id="forecast-results-download"
+                  class="forecast-template-download"
+                  type="button"
+                >
+                  Download predictions CSV
+                </button>
+                <details>
+                  <summary id="forecast-country-results-title">Regional predictions</summary>
+                  <div
+                    class="forecast-results-table-wrap"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Regional prediction table"
+                  >
+                    <table>
+                      <thead>
+                        <tr>
+                          <th scope="col">NUTS3</th>
+                          <th scope="col">Region</th>
+                          <th scope="col">Predicted cases</th>
+                        </tr>
+                      </thead>
+                      <tbody id="forecast-country-results-body"></tbody>
+                    </table>
+                  </div>
+                </details>
+              </div>
+            </div>
+          </aside>
+        </div>
+        <p class="forecast-attribution">
+          NUTS 2021 · © EuroGeographics · Select a country or a NUTS3 region to enter aggregated
+          case counts.
+        </p>
+      </section>
+      <section id="video-view" class="video-view" aria-labelledby="video-title" hidden>
+        <div class="location-heading">
+          <div>
+            <span class="section-eyebrow">GETTING STARTED</span>
+            <h2 id="video-title">Tutorial</h2>
+            <p>A step-by-step guide to using the prediction tool.</p>
+          </div>
+          <span class="preview-tag">3 steps · 1:54</span>
+        </div>
+        <video
+          id="tutorial-video"
+          class="tutorial-player"
+          controls
+          playsinline
+          preload="none"
+          poster="assets/tutorial-poster.jpg"
+          aria-label="Tutorial: Europe map, Other location, and Forecast with your data"
+        >
+          <source src="assets/tutorial.mp4" type="video/mp4" />
+          Your browser does not support video playback.
+          <a href="assets/tutorial.mp4">Download the tutorial video.</a>
+        </video>
+      </section>
     </main>
   </body>
 </html>

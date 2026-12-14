@@ -57,9 +57,11 @@ Runs one configured tabular training experiment:
 uv run python scripts/train.py split=<split-name> model=<model-name>
 ```
 
-The data configuration defaults to the yearly POC dataset, and the split
-defaults to `temporal`. A model configuration is required unless a named
-experiment selects one.
+The data configuration defaults to the monthly subset containing 2018, 2019
+and 2022–2026 (excluding 2020–2021), and the split defaults to `temporal`.
+The dataset must be created separately and contain non-null targets. A model
+configuration is required unless a named experiment selects one. The named
+yearly POC experiments explicitly select the yearly dataset.
 
 To inspect the currently composed configuration:
 
@@ -69,10 +71,10 @@ uv run python scripts/train.py --help
 
 ### Current POC Runs
 
-Run unweighted XGBoost with the temporal split:
+Run unweighted XGBoost on the yearly POC dataset:
 
 ```bash
-uv run python scripts/train.py split=temporal_POC model=xgboost
+uv run python scripts/train.py data=yearly_poc split=temporal_POC model=xgboost
 ```
 
 Run weighted XGBoost with the named experiment:
@@ -92,6 +94,65 @@ Hydra creates a timestamped artifact directory at
 configuration, `model.joblib`, `feature_names.json`, `predictions.parquet`, and
 `train.log`. See `outputs/README.md` for artifact details and
 `src/zoonotic_risk_prediction/modeling/README.md` for the modeling contracts.
+
+## `tune_xgboost.py`
+
+Run a seeded Optuna TPE search for the weighted XGBoost regressor:
+
+```bash
+uv run python scripts/tune_xgboost.py experiment=xgboost_tuning
+```
+
+This preset runs 100 trials. Override the trial count with, for example,
+`tuning.n_trials=10`. Without a named experiment, the default is 40 trials.
+
+The default monthly subset must exist and contain non-null targets. Override
+`data.input_path` if necessary. The default split trains before 2024, scores
+2024 validation rows, and does not fit or score on the 2025-onward test rows.
+The existing splitter requires a non-empty test partition.
+
+Training uses logarithmic sample weights configured by
+`training.weighting.enabled` and `training.weighting.alpha`. The objective
+minimizes validation weighted MAE, with weights `(1 + actual) ** power`;
+`tuning.evaluation_weight_power` controls that separate evaluation weighting.
+Search ranges, seed, trial count, and XGBoost thread count are in
+`configs/modeling/tuning/xgboost.yaml`. For example:
+
+```bash
+uv run python scripts/tune_xgboost.py data.input_path=data/preprocessed/my_data.parquet tuning.n_trials=10
+```
+
+Results are written to `outputs/tuning/<date>/<time>/`: `best_params.json`,
+`trials.csv` (including secondary validation metrics), `study.db`, and the
+resolved `config.yaml`. Each invocation starts a new study and refuses to
+overwrite existing result files. The search does not save a final fitted model;
+use the selected parameters in a normal training run before evaluating the
+held-out test set.
+
+### Quantile interval tuning
+
+The same entry point can tune the 5%, 50%, and 95% quantile model:
+
+```bash
+uv run python scripts/tune_xgboost.py experiment=xgboost_quantile_tuning
+```
+
+This preset also runs 100 trials. The model and flag can alternatively be set
+directly with `model=xgboost_quantile tuning.quantile=true`.
+
+`tuning.quantile` defaults to `false`; use it together with the quantile model.
+XGBoost fits `reg:quantileerror`, while Optuna minimizes the balanced 90%
+interval score on validation, giving observed zero and positive rows equal
+group weight by default (`tuning.positive_share=0.5`). Training sample weights
+are separate and remain enabled by default. The objective scores the outer
+interval, not the median. The quantile levels must be 0.05, 0.5 and 0.95.
+
+`best_params.json` reports `best_balanced_interval_score`; `trials.csv` also
+contains overall and group coverage, widths and interval scores, per-quantile
+pinball loss, and crossing rates before endpoint ordering. Interval endpoints
+are ordered for scoring, but crossings are not penalized separately. Weighted
+training targets weighted rather than necessarily ordinary outcome quantiles.
+The search uses the same training/validation split and does not score test rows.
 
 
 ## Predict from the page-two inputs

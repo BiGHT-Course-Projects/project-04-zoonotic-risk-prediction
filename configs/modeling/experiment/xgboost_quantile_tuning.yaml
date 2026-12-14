@@ -1,0 +1,8 @@
+# @package _global_
+defaults:
+  - override /model: xgboost_quantile
+  - _self_
+
+tuning:
+  quantile: true
+  n_trials: 60

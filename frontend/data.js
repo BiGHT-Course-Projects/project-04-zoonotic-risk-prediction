@@ -68,11 +68,6 @@ export async function loadTrainingRun(id, period = null) {
   for (const { target, ...prediction } of data.rows) {
     // The API uses the training column name; UI state consistently calls it observed.
     const row = { ...prediction, observed: target ?? null };
-    // Clamp only the UI copy; saved predictions and evaluation values stay unchanged.
-    if (row.predicted_cases != null) row.predicted_cases = Math.max(0, row.predicted_cases);
-    row.interval_clipped = row.prediction_lower < 0 || row.prediction_upper < 0;
-    if (row.prediction_lower != null) row.prediction_lower = Math.max(0, row.prediction_lower);
-    if (row.prediction_upper != null) row.prediction_upper = Math.max(0, row.prediction_upper);
     const key =
       row.month == null ? String(row.year) : `${row.year}-${String(row.month).padStart(2, "0")}`;
     output[key] ??= {};

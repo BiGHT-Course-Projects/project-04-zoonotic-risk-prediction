@@ -90,7 +90,7 @@ test("Europe map shows XGBoost directly and switches monthly predictions", async
   await expect(page.locator("#map-legend .legend-filter")).toHaveText([
     "0",
     "1–4",
-    "4–10",
+    "5–9",
     "10+",
     "No data",
   ]);
@@ -443,17 +443,18 @@ test("gzipped metadata preserves accents and supports accent-insensitive search"
   await expect(page.locator("#region-panel-title")).toHaveText("Látina");
 });
 
-test("fractional predictions match the legend at inclusive upper boundaries", async ({ page }) => {
+test("fractional predictions match the legend at exclusive upper boundaries", async ({ page }) => {
   const cases = [
-    [0.5, "zero"],
-    [0.7, "few"],
-    [4, "few"],
+    [0, "zero"],
+    [0.7, "zero"],
+    [0.999, "zero"],
+    [1, "few"],
     [4.5, "few"],
-    [4.501, "some"],
-    [10, "some"],
-    [10.2, "some"],
-    [10.5, "some"],
-    [10.501, "most"],
+    [4.999, "few"],
+    [5, "some"],
+    [9.999, "some"],
+    [10, "most"],
+    [10.2, "most"],
   ];
   const periods = cases.map((_, index) => ({
     year: 2026,
@@ -479,7 +480,7 @@ test("fractional predictions match the legend at inclusive upper boundaries", as
   await expect(page.locator("#map-legend .legend-filter")).toHaveText([
     "0",
     "1–4",
-    "4–10",
+    "5–9",
     "10+",
     "No data",
   ]);

@@ -163,7 +163,7 @@ test("map colors and completion counts describe entered cases independently of p
     [1, "few"],
     [4, "few"],
     [5, "some"],
-    [10, "some"],
+    [10, "most"],
     [11, "most"],
   ]) {
     await page.locator("#forecast-current-cases").fill(String(count));
@@ -527,13 +527,12 @@ test("manual regional entries sum by country and month and country colors use te
   for (const [value, level] of [
     [0, "zero"],
     [5, "zero"],
-    [6, "few"],
-    [40, "few"],
-    [41, "few"],
-    [45, "few"],
-    [46, "some"],
-    [100, "some"],
-    [105, "some"],
+    [9, "zero"],
+    [10, "few"],
+    [49, "few"],
+    [50, "some"],
+    [99, "some"],
+    [100, "most"],
     [106, "most"],
   ]) {
     await page.locator("#forecast-current-cases").fill(String(value));
@@ -548,10 +547,10 @@ test("manual regional entries sum by country and month and country colors use te
   }
   await page.getByRole("radio", { name: "Whole country", exact: true }).check();
   await expect(page.locator(".forecast-legend-bin")).toHaveText([
-    "0–5",
-    ">5–45",
-    ">45–105",
-    ">105",
+    "0–9",
+    "10–49",
+    "50–99",
+    "100+",
     "No data",
   ]);
   await page.locator("#forecast-month").fill("2026-07");
@@ -562,7 +561,7 @@ test("manual regional entries sum by country and month and country colors use te
   await expect(page.locator(".forecast-legend-bin")).toHaveText([
     "0",
     "1–4",
-    "4–10",
+    "5–9",
     "10+",
     "No data",
   ]);

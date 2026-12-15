@@ -36,10 +36,37 @@ The generic pipeline currently runs these proof-of-concept components:
 | `split` | `temporal_POC` | Two-way yearly POC split, without validation. |
 | `model` | `xgboost` | Direct `xgboost.XGBRegressor` baseline. |
 | `model` | `xgboost_quantile` | XGBoost quantile regression with configurable quantiles. |
+| `model` | `xgboost_classifier` | XGBoost classification using configured count bins. |
 | `model` | `negative_binomial` | Project `NegativeBinomialRegressor`; see the [model guide](../models/README.md). |
 
 The [configuration guide](../../../configs/README.md) is the source of truth
 for selecting these components, their settings, and runnable commands.
+
+## Monthly risk classification
+
+Run `uv run python scripts/train.py experiment=xgboost_classification` after
+creating the configured monthly Parquet dataset. The baseline converts the
+original target count into the configured classes 0, 1–4, 5–9 and 10+; it
+keeps counts for auditing and never uses the target or class as a feature.
+Select a different bin config or override both thresholds and labels to change
+the task. Every configured class must be represented in training.
+
+Predictions include original counts, true and predicted class IDs and a
+probability for every class. The saved `class_mapping.json` records how IDs map
+to bins. The classifier also saves partition metrics, count/row-fraction
+confusion matrices, native importance and SHAP values. Undefined individual
+class and threshold ratios are omitted from metrics; macro scores use zero for
+undefined classes. Threshold metrics evaluate the predicted class, not an
+optimized probability cutoff. W&B plots validation when available and saves
+metrics for every partition. Probabilities are not automatically calibrated.
+
+For multiclass classifiers, SHAP values and summaries are separate for each
+class's raw margin. Binary XGBoost has one raw margin for class 1, so its SHAP
+artifact contains `class_1` only. SHAP contributions add to the margin rather
+than to predicted probabilities. Set `training.classification_weighting.method`
+to `none`, `balanced`, or `count`; count uses the configured alpha. Weights
+affect fitting, while evaluation uses the original unweighted observations.
+See [configs/README.md](../../../configs/README.md) for weighting details.
 
 ## Data Contract
 
@@ -163,13 +190,27 @@ uv run python scripts/train.py split=temporal model=xgboost_quantile
 uv run python scripts/train.py split=temporal model=xgboost_quantile 'model.quantile_alpha=[0.1,0.9]'
 ```
 
-Quantiles default to 0.05, 0.5, and 0.95. Their predictions are named
+Quantiles default to 0.05, 0.5, and 0.95. The raw model outputs are named
 `prediction_q0.05`, `prediction_q0.5`, and `prediction_q0.95`; arbitrary
-distinct values between 0 and 1 can be configured. The point model retains
-its `prediction` column. Quantile predictions are not automatically sorted,
-clipped, or calibrated. Check for crossing, coverage, and interval width on
+distinct values between 0 and 1 can be configured. The point model's raw output
+remains in `prediction`. For XGBoost point regression, `prediction_processed`
+clips negative predictions to zero. Partition metrics and W&B plots use the
+processed prediction.
+
+For quantile models with at least two outputs, the lowest and highest configured
+quantile outputs define the raw endpoints. `prediction_interval_lower` and
+`prediction_interval_upper` order the endpoints and clip them to zero.
+Raw quantile columns are retained, and interval-bound metrics and W&B plots
+use the processed bounds. Crossings and clipping can be calculated by comparing
+the raw and processed outputs. Other quantiles, such as the
+median, remain raw; a single quantile has no interval to order. Ordering and
+clipping are not calibration. Check crossing, coverage and interval width on
 future periods. If sample weighting is enabled, quantiles reflect the weighted
 training objective and are not automatically ordinary outcome quantiles.
+When integrating a tuning or calibration workflow, call the same interval
+post-processing before scoring or fitting an adjustment, and process the final
+calibrated bounds consistently at inference. Calibration and tuning entry
+points maintained on other branches are not changed by this training pipeline.
 
 For XGBoost models, `shap_values.parquet` has one row per observation and
 prediction output, including the original metadata, partition,
@@ -239,6 +280,13 @@ The example assumes `run_dir`, `features`, and `metadata` are supplied by the
 caller. Metadata must preserve input order; missing feature values should use
 NaN, as in training. Older runs do not contain the SHAP files but their saved
 XGBoost models can be explained with this helper when their inputs are available.
+`model.predict()` returns raw outputs: inference code must also call
+`clip_point_predictions` or `order_interval_bounds` from
+`zoonotic_risk_prediction.modeling.postprocessing` before presenting or
+evaluating predictions. Select interval endpoints by their configured quantile
+levels, not by assuming a particular output order. SHAP contributions explain
+the raw outputs, so they do not necessarily sum to a clipped point prediction
+or a swapped and clipped interval bound.
 
 ## Add A Splitter
 

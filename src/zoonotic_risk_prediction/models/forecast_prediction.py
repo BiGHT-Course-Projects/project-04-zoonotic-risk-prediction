@@ -12,6 +12,7 @@ import numpy as np
 import polars as pl
 from omegaconf import OmegaConf
 
+from zoonotic_risk_prediction.modeling.postprocessing import clip_point_predictions
 from zoonotic_risk_prediction.modeling.training import predict_regressor
 from zoonotic_risk_prediction.models.location_prediction import (
     ROOT,
@@ -326,15 +327,18 @@ def predict_country(payload, run_directory=None):
     predictions = predict_regressor(model, prepared_matrix(rows, names))
     if not np.isfinite(predictions).all():
         raise ValueError("The model did not return finite regional predictions")
+    processed = clip_point_predictions(predictions)
     regions = [
         {
             **row,
             "nuts_name": country_roster(country)[row["nuts_id"]],
             "raw_prediction": float(raw),
-            "predicted_cases": max(0.0, float(raw)),
+            "predicted_cases": float(value),
             "clipped_to_zero": bool(raw < 0),
         }
-        for row, raw in zip(counts.sort("nuts_id").to_dicts(), predictions, strict=True)
+        for row, raw, value in zip(
+            counts.sort("nuts_id").to_dicts(), predictions, processed, strict=True
+        )
     ]
     return {
         "model": "XGBoost",

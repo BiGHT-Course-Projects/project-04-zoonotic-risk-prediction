@@ -7,9 +7,14 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import numpy as np
 import polars as pl
 from omegaconf import OmegaConf
 
+from zoonotic_risk_prediction.modeling.postprocessing import (
+    clip_point_predictions,
+    order_interval_bounds,
+)
 from zoonotic_risk_prediction.models.forecast_prediction import (
     country_template,
     forecast_options,
@@ -420,6 +425,8 @@ def read_run(path, year=None, month=None):
                     or (name == "risk_score" and value > 1)
                 ):
                     raise ValueError(f"Invalid {name} in training output")
+            if name == "predicted_cases" and value is not None:
+                value = float(clip_point_predictions(np.array([value]))[0])
             result[name] = value
         lower, upper = row.get("prediction_lower"), row.get("prediction_upper")
         result["prediction_lower"] = None
@@ -428,14 +435,15 @@ def read_run(path, year=None, month=None):
         if lower is not None and upper is not None:
             if not math.isfinite(lower) or not math.isfinite(upper):
                 status = "invalid"
-            elif lower > upper:
-                status = "crossed"
             elif row.get("interval_target") != row.get("target"):
                 status = "mismatched"
             else:
                 status = "available"
-                result["prediction_lower"] = float(lower)
-                result["prediction_upper"] = float(upper)
+                processed_lower, processed_upper = order_interval_bounds(
+                    np.array([lower]), np.array([upper])
+                )
+                result["prediction_lower"] = float(processed_lower[0])
+                result["prediction_upper"] = float(processed_upper[0])
         result["interval_status"] = status
         explanation = shap.get(
             tuple(row[k] for k in shap_keys), {"status": "missing", "features": []}

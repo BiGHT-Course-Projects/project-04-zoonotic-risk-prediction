@@ -43,8 +43,6 @@ export function createRegionPanel({ state, mapState, metricValue, periodLabel, p
       ? `${Math.round(interval.level * 100)}% prediction interval`
       : "Prediction interval";
     let detail = "No matching quantile predictions for this region and period.";
-    if (output?.interval_status === "crossed")
-      detail = "Unavailable: the model's lower quantile exceeds its upper quantile.";
     const quantileLabel = interval?.weighted ? "weighted" : "unweighted";
     if (available) detail = `5th–95th percentiles · separate ${quantileLabel} quantile model.`;
     if (available && state.weighted)
@@ -54,7 +52,7 @@ export function createRegionPanel({ state, mapState, metricValue, periodLabel, p
       range: available
         ? `${formatNumber.format(lower)}–${formatNumber.format(upper)} cases`
         : "Not available",
-      detail: `${detail}${available && output.interval_clipped ? " Bounds floored at zero for display." : ""}`,
+      detail,
     };
   }
 
@@ -89,8 +87,8 @@ export function createRegionPanel({ state, mapState, metricValue, periodLabel, p
           differ${weightsDiffer ? " and their training weights differ" : ""}.
           This range is not validated uncertainty for the point estimate above, which may lie outside it.
         </p>
-        <p><b>Display rules.</b> Negative bounds are displayed as zero. Missing, non-finite, mismatched or
-        crossed bounds are shown as unavailable; they are never reordered to manufacture an interval.</p>
+        <p><b>Display rules.</b> Crossed endpoints are reordered and negative bounds are clipped to zero.
+        Missing, non-finite or mismatched bounds are shown as unavailable.</p>
         <p class="interval-current-status">${detail}</p>
       </div>
     </details>

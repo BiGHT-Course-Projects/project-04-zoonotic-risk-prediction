@@ -9,8 +9,10 @@ import wandb
 from hydra.utils import instantiate
 from omegaconf import DictConfig, OmegaConf
 from wandb.sdk.wandb_run import Run
-from xgboost import XGBRegressor
+from xgboost import XGBClassifier, XGBRegressor
 
+from zoonotic_risk_prediction.modeling.bins import CountBins
+from zoonotic_risk_prediction.modeling.classification import train_classifier
 from zoonotic_risk_prediction.modeling.data import load_tabular_dataset, to_model_arrays
 from zoonotic_risk_prediction.modeling.evaluation import (
     count_metrics,
@@ -22,6 +24,7 @@ from zoonotic_risk_prediction.modeling.persistence import (
     save_model,
     save_predictions,
 )
+from zoonotic_risk_prediction.modeling.postprocessing import post_process_predictions
 from zoonotic_risk_prediction.modeling.splitting import split_dataset
 from zoonotic_risk_prediction.modeling.training import fit_regressor, predict_regressor
 from zoonotic_risk_prediction.modeling.visualization import (
@@ -64,6 +67,7 @@ def _run_name(cfg: DictConfig) -> str:
     label = {
         "NegativeBinomialRegressor": "neg-bin",
         "XGBRegressor": "xgboost",
+        "XGBClassifier": "xgboost-classifier",
     }.get(model_name, model_name.lower())
     if model_name == "XGBRegressor" and model.get("objective") == "reg:quantileerror":
         label = "xgboost-quantile"
@@ -73,6 +77,12 @@ def _run_name(cfg: DictConfig) -> str:
 
 def run_training(cfg: DictConfig) -> Path:
     """Load data, split, fit, predict, and persist one configured experiment."""
+    task = cfg.get("task")
+    task_type = str(task.get("type")) if isinstance(task, DictConfig) else "regression"
+    if task is not None and not isinstance(task, DictConfig):
+        raise TypeError("The task configuration must be a mapping")
+    if task_type not in {"regression", "classification"}:
+        raise ValueError(f"Unknown modeling task: {task_type}")
     tracking = cfg.get("tracking")
     if tracking is not None and tracking.enabled:
         with wandb.init(
@@ -98,6 +108,30 @@ def _run_training(cfg: DictConfig, run: Run | None = None) -> Path:
         drop_incomplete_rows=bool(data_config.get("drop_incomplete_rows", False)),
     )
     split = split_dataset(dataset, instantiate(split_config))
+    task = cfg.get("task")
+    if isinstance(task, DictConfig) and task.get("type") == "classification":
+        weighting = _required_config(training_config, "weighting")
+        if weighting.enabled:
+            raise ValueError("Use training.classification_weighting for classification")
+        classification_weighting = _required_config(
+            training_config, "classification_weighting"
+        )
+        bins = instantiate(_required_config(cfg, "bins"))
+        if not isinstance(bins, CountBins):
+            raise TypeError("Classification requires a CountBins configuration")
+        classifier = instantiate(model_config)
+        if not isinstance(classifier, XGBClassifier):
+            raise TypeError("Classification requires an XGBClassifier model")
+        return train_classifier(
+            dataset,
+            split,
+            classifier,
+            bins,
+            _project_path(str(cfg.output_dir)),
+            weighting_method=str(classification_weighting.method),
+            weighting_alpha=float(classification_weighting.alpha),
+            run=run,
+        )
     train_features, train_target = to_model_arrays(dataset, split.train)
     weighting_config = _required_config(training_config, "weighting")
     weights = (
@@ -108,6 +142,8 @@ def _run_training(cfg: DictConfig, run: Run | None = None) -> Path:
     # Hydra constructs the configured model; quantile XGBoost has one output
     # column per quantile, while other regressors return one prediction column.
     model = instantiate(model_config)
+    if isinstance(model, XGBClassifier):
+        raise TypeError("XGBClassifier requires task=classification")
     columns = (
         prediction_columns(model) if isinstance(model, XGBRegressor) else ["prediction"]
     )
@@ -115,18 +151,21 @@ def _run_training(cfg: DictConfig, run: Run | None = None) -> Path:
 
     frames: dict[str, pl.DataFrame] = {}
     explanations: list[pl.DataFrame] = []
+    evaluation_columns = list(columns)
     partitions = [("train", split.train), ("test", split.test)]
     if split.validation is not None:
         partitions.append(("validation", split.validation))
     for partition, indices in partitions:
         features, _ = to_model_arrays(dataset, indices)
-        frames[partition] = prediction_frame(
+        frame = prediction_frame(
             dataset,
             indices,
             predict_regressor(model, features, outputs=len(columns)),
             partition,
             columns,
         )
+        frame, evaluation_columns = post_process_predictions(model, frame, columns)
+        frames[partition] = frame
         # Explain each partition separately so importance can be compared on
         # training and held-out observations, including each quantile output.
         if isinstance(model, XGBRegressor):
@@ -142,16 +181,17 @@ def _run_training(cfg: DictConfig, run: Run | None = None) -> Path:
             )
 
     target_column = str(data_config.target_column)
+    power = float(training_config.get("evaluation_weight_power", 1.0))
     metrics = {
         (
-            partition if columns == ["prediction"] else f"{partition}/{column}"
+            partition
+            if column in {"prediction", "prediction_processed"}
+            else f"{partition}/{column}"
         ): count_metrics(
-            frame[target_column].to_numpy(),
-            frame[column].to_numpy(),
-            power=float(training_config.get("evaluation_weight_power", 1.0)),
+            frame[target_column].to_numpy(), frame[column].to_numpy(), power=power
         )
         for partition, frame in frames.items()
-        for column in columns
+        for column in evaluation_columns
     }
     output_dir = _project_path(str(cfg.output_dir))
     save_model(model, output_dir / "model.joblib")
@@ -175,7 +215,7 @@ def _run_training(cfg: DictConfig, run: Run | None = None) -> Path:
             global_importance(contributions), output_dir / "shap_importance.parquet"
         )
     if run is not None:
-        _log_evaluation(run, frames, target_column, metrics, columns)
+        _log_evaluation(run, frames, target_column, metrics, evaluation_columns)
     return output_dir
 
 
@@ -204,7 +244,8 @@ def _log_evaluation(
     logged: dict[str, Any] = {"metrics": table}
     for column in prediction_columns:
         predicted = frame[column].to_numpy()
-        prefix = plot_split if column == "prediction" else f"{plot_split}/{column}"
+        is_point = column in {"prediction", "prediction_processed"}
+        prefix = plot_split if is_point else f"{plot_split}/{column}"
         logged[f"{prefix}/actual_vs_predicted"] = wandb_image(
             actual_vs_predicted(actual, predicted)
         )
@@ -216,7 +257,7 @@ def _log_evaluation(
                 actual,
                 predicted,
                 metrics=partition_metrics[
-                    plot_split if column == "prediction" else f"{plot_split}/{column}"
+                    plot_split if is_point else f"{plot_split}/{column}"
                 ],
             )
         )

@@ -97,6 +97,32 @@
   border-top: 1px solid #35535f;
 }
 
+.region-population {
+  position: relative;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #35535f;
+}
+
+.region-population > span {
+  display: block;
+  color: #a3bdca;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.region-population > span:first-child {
+  padding-right: 38px;
+}
+
+.region-population > strong {
+  display: block;
+  margin: 5px 0 12px;
+  color: #c8edff;
+  font: 18px var(--font-display);
+  overflow-wrap: anywhere;
+}
+
 .region-interval > span,
 .region-interval > small {
   display: block;
@@ -123,7 +149,7 @@
   font-size: 10px;
 }
 
-.interval-info > summary {
+:is(.interval-info, .population-info) > summary {
   position: absolute;
   top: 10px;
   right: -3px;
@@ -137,11 +163,11 @@
   border-radius: 5px;
 }
 
-.interval-info > summary::-webkit-details-marker {
+:is(.interval-info, .population-info) > summary::-webkit-details-marker {
   display: none;
 }
 
-.interval-info > summary > span {
+:is(.interval-info, .population-info) > summary > span {
   display: grid;
   place-items: center;
   width: 18px;
@@ -153,18 +179,19 @@
     serif;
 }
 
-.interval-info > summary:hover,
-.interval-info[open] > summary {
+:is(.interval-info, .population-info) > summary:hover,
+:is(.interval-info, .population-info)[open] > summary {
   color: #dcf5ff;
   background: #26424e;
 }
 
-.interval-info > summary:focus-visible {
+:is(.interval-info, .population-info) > summary:focus-visible {
   outline: 2px solid var(--cyan);
   outline-offset: 2px;
 }
 
-.interval-explanation {
+.interval-explanation,
+.population-explanation {
   margin-top: 14px;
   padding-top: 4px;
   border-top: 1px solid #35535f;
@@ -173,7 +200,8 @@
   line-height: 1.7;
 }
 
-.interval-explanation p {
+.interval-explanation p,
+.population-explanation p {
   margin: 10px 0 0;
 }
 

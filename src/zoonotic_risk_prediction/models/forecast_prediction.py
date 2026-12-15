@@ -15,9 +15,9 @@ from omegaconf import OmegaConf
 from zoonotic_risk_prediction.modeling.postprocessing import clip_point_predictions
 from zoonotic_risk_prediction.modeling.training import predict_regressor
 from zoonotic_risk_prediction.models.location_prediction import (
-    DEFAULT_RUN,
     ROOT,
     load_model,
+    point_run,
     predict_cases,
     prediction_period,
 )
@@ -83,13 +83,29 @@ def prepared_matrix(rows, names):
 
 def feature_dataset(run_directory):
     """Resolve the feature table named by the trusted saved run configuration."""
+    extended = Path(run_directory) / "ui_features.parquet"
+    if extended.is_file():
+        return extended
     config = OmegaConf.load(Path(run_directory) / ".hydra/config.yaml")
     source = Path(config.data.input_path)
     return source if source.is_absolute() else ROOT / source
 
 
-def forecast_options(run_directory=DEFAULT_RUN):
+def available_forecast_horizons():
+    """Enable only horizons with both a matching model and its feature dataset."""
+    available = []
+    for horizon in (1, 2, 3):
+        try:
+            if feature_dataset(point_run(horizon)).is_file():
+                available.append(horizon)
+        except (OSError, ValueError):
+            continue
+    return available
+
+
+def forecast_options(run_directory=None, horizon=1):
     """Expose only the observation months and regions present in local features."""
+    run_directory = point_run(horizon, run_directory)
     source = feature_dataset(run_directory)
     metadata = (
         pl.scan_parquet(source)
@@ -107,16 +123,18 @@ def forecast_options(run_directory=DEFAULT_RUN):
         ],
         "region_ids": sorted(metadata["nuts_id"].unique().to_list()),
         "feature_source": source.name,
-        "horizon": 1,
+        "horizon": horizon,
+        "horizons": available_forecast_horizons(),
         "country_regions": {
             country: sorted(regions) for country, regions in country_catalog().items()
         },
     }
 
 
-def predict_forecast(payload, run_directory=DEFAULT_RUN):
+def predict_forecast(payload, run_directory=None):
     """Override case history on the exact region/origin/target feature row."""
     observation, target = prediction_period(payload)
+    run_directory = point_run(payload["horizon"], run_directory)
     if payload.get("scope") != "region":
         raise ValueError(
             "This model forecasts NUTS3 regions. Select a region; whole-country "
@@ -160,7 +178,7 @@ def predict_forecast(payload, run_directory=DEFAULT_RUN):
         names,
     )
     return {
-        **predict_cases(model, matrix, weighted, target),
+        **predict_cases(model, matrix, weighted, target, payload["horizon"]),
         "nuts_id": region,
         "observation_month": payload["observation_month"],
         "feature_source": source.name,
@@ -197,11 +215,12 @@ def country_features(country, observation, target, run_directory, names=None):
     return rows.sort("nuts_id")
 
 
-def country_template(country, observation_month, run_directory=DEFAULT_RUN):
+def country_template(country, observation_month, run_directory=None, horizon=1):
     """Return region/date identifiers with both required case columns blank."""
     observation, target = prediction_period(
-        {"observation_month": observation_month, "horizon": 1}
+        {"observation_month": observation_month, "horizon": horizon}
     )
+    run_directory = point_run(horizon, run_directory)
     country_features(country, observation, target, run_directory)
     stream = io.StringIO(newline="")
     writer = csv.DictWriter(stream, fieldnames=CSV_FIELDS)
@@ -289,9 +308,10 @@ def parse_country_csv(text, country, observation_month, target):
         ) from error
 
 
-def predict_country(payload, run_directory=DEFAULT_RUN):
+def predict_country(payload, run_directory=None):
     """Evaluate all regional rows in one model call and sum displayed estimates."""
     observation, target = prediction_period(payload)
+    run_directory = point_run(payload["horizon"], run_directory)
     country = payload.get("country_code")
     country_roster(country)
     counts = parse_country_csv(
@@ -327,7 +347,7 @@ def predict_country(payload, run_directory=DEFAULT_RUN):
         "country_code": country,
         "observation_month": payload["observation_month"],
         "forecast_month": f"{target.year:04d}-{target.month:02d}",
-        "horizon": 1,
+        "horizon": payload["horizon"],
         "feature_source": feature_dataset(run_directory).name,
         "predicted_cases": math.fsum(row["predicted_cases"] for row in regions),
         "region_count": len(regions),

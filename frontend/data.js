@@ -94,6 +94,7 @@ export async function loadTrainingRun(id, period = null) {
     predictionInterval: data.prediction_interval ?? null,
     shapGlobal: data.shap_summary?.features ?? [],
     runId: id,
+    horizon: data.horizon ?? 1,
     periods: data.periods || [...available.values()],
     ...(data.period ? { year: data.period.year, month: data.period.month } : {}),
   };

@@ -103,13 +103,78 @@ def test_options_come_from_available_origin_months_and_regions(saved_forecast):
     assert options["horizon"] == 1
 
 
+@pytest.mark.parametrize("horizon", [2, 3])
+def test_longer_horizons_use_the_matching_model_and_exact_target_row(
+    saved_forecast, horizon
+):
+    run, source, model, payload = saved_forecast
+    # Change the trusted run's horizon and retain a misleading h1 feature row.
+    longer_source = source.with_name(f"features_h{horizon}_all.parquet")
+    frame = pl.read_parquet(source)
+    correct = frame.head(1).with_columns(
+        pl.lit(6 + horizon, dtype=pl.Int64).alias("month"), pl.lit(301.0).alias("t2m")
+    )
+    pl.concat([frame.head(1), correct]).write_parquet(longer_source)
+    OmegaConf.save(
+        OmegaConf.create({"data": {"input_path": str(longer_source)}}),
+        run / ".hydra/config.yaml",
+    )
+    result = forecast.predict_forecast({**payload, "horizon": horizon}, run)
+    assert result["horizon"] == horizon
+    assert result["forecast_month"] == f"2026-{6 + horizon:02d}"
+    np.testing.assert_allclose(
+        model.matrix, [[5.5, 8, 301, 12, np.nan]], equal_nan=True
+    )
+
+
+@pytest.mark.parametrize("horizon", [2, 3])
+def test_country_longer_horizons_share_template_dates_and_matching_features(
+    saved_country, horizon
+):
+    run, source, _, _ = saved_country
+    longer_source = source.with_name(f"features_h{horizon}_all.parquet")
+    pl.read_parquet(source).head(2).with_columns(
+        pl.lit(2027).alias("year"),
+        pl.lit(horizon).alias("month"),
+        pl.lit(2026).alias("origin_year"),
+        pl.lit(12).alias("origin_month"),
+    ).write_parquet(longer_source)
+    OmegaConf.save(
+        OmegaConf.create({"data": {"input_path": str(longer_source)}}),
+        run / ".hydra/config.yaml",
+    )
+    rows = list(
+        csv.DictReader(
+            io.StringIO(
+                forecast.country_template("IT", "2026-12", run, horizon=horizon)
+            )
+        )
+    )
+    assert all(row["forecast_month"] == f"2027-{horizon:02d}" for row in rows)
+    assert all(row["history_month"] == f"2026-{horizon:02d}" for row in rows)
+    for row in rows:
+        row.update(current_human_count="2", human_count_lag_12="4")
+    result = forecast.predict_country(
+        {
+            "country_code": "IT",
+            "observation_month": "2026-12",
+            "horizon": horizon,
+            "csv": encode_rows(rows),
+        },
+        run,
+    )
+    assert result["horizon"] == horizon
+    assert result["forecast_month"] == f"2027-{horizon:02d}"
+    assert result["predicted_cases"] == 12
+
+
 @pytest.mark.parametrize(
     "changes, message",
     [
         ({"scope": "country", "nuts_id": "IT"}, "whole-country"),
         ({"nuts_id": "UNKNOWN"}, "No saved public features"),
         ({"observation_month": "2026-08"}, "No saved public features"),
-        ({"horizon": 2}, "only 1 month"),
+        ({"horizon": 4}, "1, 2 or 3"),
         ({"current_human_count": -1}, "whole number"),
         ({"current_human_count": 1.5}, "whole number"),
         ({"current_human_count": True}, "whole number"),

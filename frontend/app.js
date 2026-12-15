@@ -19,6 +19,7 @@ const state = {
   mode: "prediction",
   model: "XGBoost",
   shapScope: "local",
+  horizon: 1,
 };
 const periodKey = (period) =>
   period.month == null
@@ -37,6 +38,7 @@ const periodLabel = (period = state) =>
     : fullPeriodFormatter.format(new Date(Date.UTC(period.year, period.month - 1)));
 const isPrediction = () => state.mode === "prediction";
 const metricValue = (region) => (isPrediction() ? region.output?.predicted_cases : region.observed);
+let horizonRuns = [];
 const mapSvg = $("#raw-boundary-map");
 const mapState = { regions: [], selected: null, manualSelection: false, view: { ...INITIAL_VIEW } };
 
@@ -52,20 +54,24 @@ const navigation = createMapNavigation({
   mapState,
   onSelect: selectRegion,
   tooltipContent(region) {
+    const partition = isPrediction() ? region.output?.partition : null;
     return `<strong>${escapeHTML(region.name)}</strong>
      <small>${escapeHTML(region.id)} · ${escapeHTML(region.countryName)} · ${periodLabel()}</small>
-     <div class="tooltip-level">${escapeHTML(valueLabel(region))}</div>
+     <div class="tooltip-level">
+       <strong>${escapeHTML(valueLabel(region, false))}</strong>
+       ${partition ? `<small>${escapeHTML(partitionLabel(partition))}</small>` : ""}
+     </div>
      ${renderTooltipInterval(region.output)}`;
   },
 });
 setupRegionSearch({ getRegions: () => mapState.regions, onSelect: selectRegion });
 
-function valueLabel(region) {
+function valueLabel(region, includePartition = true) {
   const value = metricValue(region);
   if (value == null) return "No data";
   if (!isPrediction()) return `${formatNumber.format(value)} reported human cases`;
   const partition = region.output?.partition;
-  const suffix = partition ? ` · ${partition} partition` : "";
+  const suffix = includePartition && partition ? ` · ${partition} partition` : "";
   return `${formatNumber.format(value)} expected cases${suffix}`;
 }
 function updateStatus() {
@@ -153,6 +159,7 @@ async function selectPeriod(year, month) {
   $("#year-select").disabled = true;
   $("#month-select").disabled = true;
   $("#mode-chip").disabled = true;
+  $("#map-horizon").disabled = true;
   try {
     const key = periodKey({ year, month });
     if (!state.output[key]) {
@@ -167,6 +174,8 @@ async function selectPeriod(year, month) {
     updateYearOptions();
     refreshMap();
     $("#raw-map-status").textContent = error.message;
+  } finally {
+    $("#map-horizon").disabled = false;
   }
 }
 $("#year-select").addEventListener("change", (event) => {
@@ -185,7 +194,9 @@ $("#mode-chip").addEventListener("click", () => {
 
 function partitionLabel(partition) {
   return (
-    { train: "Training", test: "Test", validation: "Validation" }[partition] ||
+    { train: "Training", test: "Test", validation: "Validation", forecast: "Forecast" }[
+      partition
+    ] ||
     partition ||
     "Unspecified"
   );
@@ -224,11 +235,41 @@ function updateYearOptions() {
   $("#month-select").disabled = !months.length;
 }
 
+$("#map-horizon").addEventListener("change", async (event) => {
+  const selected = horizonRuns.find((row) => row.horizon === Number(event.target.value));
+  if (!selected?.run) return;
+  event.target.disabled = true;
+  $("#year-select").disabled = true;
+  $("#month-select").disabled = true;
+  $("#mode-chip").disabled = true;
+  try {
+    await selectTrainingRun(selected.run);
+    refreshMap();
+  } catch (error) {
+    $("#raw-map-status").textContent = error.message;
+    event.target.value = String(state.horizon);
+  } finally {
+    updateYearOptions();
+    renderModeControls();
+    event.target.disabled = false;
+  }
+});
+
 async function selectTrainingRun(id) {
-  Object.assign(state, await loadTrainingRun(id));
+  let run = await loadTrainingRun(id);
+  // Compare horizons for the same target month when it exists in both runs.
+  if (
+    state.runId &&
+    run.periods.some((period) => periodKey(period) === activePeriodKey()) &&
+    periodKey(run) !== activePeriodKey()
+  ) {
+    run = await loadTrainingRun(id, { year: state.year, month: state.month });
+  }
+  Object.assign(state, run);
   $("#model-label").textContent = "XGBoost";
   state.model = "XGBoost";
   updateYearOptions();
+  $("#map-horizon").value = String(state.horizon);
 }
 
 function resetRegionSelection() {
@@ -265,7 +306,15 @@ async function loadMap() {
   const status = $("#raw-map-status");
   try {
     await showLoading(5, "Loading XGBoost predictions…");
-    const { runs } = await fetchTrainingJSON("/api/runs");
+    const { runs, horizons } = await fetchTrainingJSON("/api/runs");
+    horizonRuns = horizons || runs.map((run) => ({ horizon: 1, run }));
+    $("#map-horizon").innerHTML = horizonRuns
+      .map(
+        ({ horizon, run }) =>
+          `<option value="${horizon}"${run ? "" : " disabled"}>${horizon} ${horizon === 1 ? "month" : "months"} ahead${run ? "" : " · feature data needed"}</option>`,
+      )
+      .join("");
+    $("#map-horizon").disabled = false;
     if (!runs.length) throw new Error("The XGBoost prediction output is not available.");
     await showLoading(15, "Reading monthly predictions…");
     await selectTrainingRun(runs[0]);

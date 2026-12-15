@@ -46,6 +46,7 @@ test("Europe map shows XGBoost directly and switches monthly predictions", async
             month,
             target: month === 11 ? 7 : 3,
             predicted_cases: month === 11 ? 8 : month === 12 ? 0.5 : 2,
+            population_total: month === 11 ? 100000 : month === 10 ? 50000 : 0,
             prediction_lower: month === 11 ? 1 : 0,
             prediction_upper: month === 11 ? 12 : month === 12 ? 2 : 4,
             interval_status: "available",
@@ -95,6 +96,23 @@ test("Europe map shows XGBoost directly and switches monthly predictions", async
     "No data",
   ]);
   await expect(page.locator(".region-case-count > strong")).toHaveText("8");
+  await expect(page.locator(".population-total")).toHaveText("100,000");
+  await expect(page.locator(".population-total")).toBeHidden();
+  await expect(page.locator(".population-rate")).toHaveText("8");
+  await expect(page.locator(".region-population")).toContainText("Predicted cases per 100,000");
+  const populationInfo = page.getByLabel("About the population comparison", { exact: true });
+  const populationExplanation = page.locator(".population-explanation");
+  await expect(populationExplanation).toBeHidden();
+  await populationInfo.click();
+  await expect(populationExplanation).toBeVisible();
+  await expect(page.locator(".population-total")).toBeVisible();
+  await expect(populationExplanation).toContainText("Estimated population: 100,000");
+  await expect(populationExplanation).toContainText("under-15, 15–64 and 65+");
+  await expect(populationExplanation).toContainText("Rate = cases ÷ population × 100,000.");
+  await expect(populationExplanation).toContainText("usual rate for the same month");
+  await expect(populationExplanation).toContainText("no validated high/low cutoff");
+  await populationInfo.press("Enter");
+  await expect(populationExplanation).toBeHidden();
   await expect(page.locator(".region-case-count > small")).toContainText("Weighted XGBoost");
   await expect(page.locator(".shap-list li")).toHaveCount(5);
   await expect(page.locator(".shap-row > span")).toHaveText([
@@ -173,6 +191,8 @@ test("Europe map shows XGBoost directly and switches monthly predictions", async
   await expect(page.locator(".tooltip-interval small")).toContainText("lower quantile exceeds");
   await page.locator("#month-select").selectOption("10");
   await expect(page.locator(".region-case-count > strong")).toHaveText("2");
+  await expect(page.locator(".population-total")).toHaveText("50,000");
+  await expect(page.locator(".population-rate")).toHaveText("4");
   await expect(page.locator(".region-interval strong")).toHaveText("0–4 cases");
   await expect(page.locator(".shap-row strong").last()).toHaveText("-2.00e-5");
   await hoverRegion();
@@ -180,6 +200,8 @@ test("Europe map shows XGBoost directly and switches monthly predictions", async
   await expect(page.locator(".region-panel-meta")).toContainText("October 2026");
   await page.locator("#mode-chip").click();
   await expect(page.locator(".region-case-count > strong")).toHaveText("3");
+  await expect(page.locator(".population-rate")).toHaveText("6");
+  await expect(page.locator(".region-population")).toContainText("Reported cases per 100,000");
   await expect(page.locator(".region-interval")).toHaveCount(0);
   await expect(page.locator(".region-shap")).toHaveCount(0);
   await hoverRegion();
@@ -194,6 +216,8 @@ test("Europe map shows XGBoost directly and switches monthly predictions", async
   await page.locator("#month-select").selectOption("12");
   await expect(page.locator(".region-panel-meta")).toContainText("December 2025");
   await expect(page.locator(".region-case-count > strong")).toHaveText("0.5");
+  await expect(page.locator(".population-total")).toHaveText("0");
+  await expect(page.locator(".population-rate")).toHaveText("Not available");
   await expect(page.locator(".region-interval strong")).toHaveText("0–2 cases");
   await expect(page.locator(".shap-empty")).toContainText("No matching saved SHAP");
   await page.locator("#shap-scope").selectOption("test");
@@ -232,6 +256,9 @@ test("navigation stays above map controls and preserves location inputs", async 
     if (view === "location") await page.locator("#location-country").fill("Tanzania");
   }
   await expect(page.locator("#location-country")).toHaveValue("Tanzania");
+  await page.locator("#map-view-button").click();
+  await expect(page.locator(".population-total")).toHaveText("Not available");
+  await expect(page.locator(".population-rate")).toHaveText("Not available");
   await expect(page.locator("#location-view-button")).toHaveText("Other location");
   await expect(page.locator("#forecast-title")).toHaveText("Forecast with your data");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -241,8 +268,8 @@ test("navigation stays above map controls and preserves location inputs", async 
 
 test("location form sends original units and shows prediction-server errors", async ({ page }) => {
   await completeLocation(page);
-  await expect(page.locator('#location-horizon option[value="2"]')).toBeDisabled();
-  await expect(page.locator('#location-horizon option[value="3"]')).toBeDisabled();
+  await expect(page.locator('#location-horizon option[value="2"]')).toBeEnabled();
+  await expect(page.locator('#location-horizon option[value="3"]')).toBeEnabled();
   let received;
   await page.route("**/api/predict-location", (route) => {
     received = route.request().postDataJSON();
@@ -366,6 +393,8 @@ test("calendar and map controls have visible keyboard focus", async ({ page }) =
   await expect(page.locator("#startup-screen")).toBeHidden();
   await page.locator("#mode-chip").focus();
   await page.keyboard.press("Tab");
+  await expect(page.locator("#map-horizon")).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(page.locator("#year-select")).toBeFocused();
   const calendarOutline = await page
     .locator("#year-select")
@@ -471,7 +500,15 @@ test("fractional predictions match the legend at exclusive upper boundaries", as
         model: "XGBoost",
         periods,
         period: { year: 2026, month },
-        rows: [{ nuts_id: "ITI44", year: 2026, month, predicted_cases: cases[month - 1][0] }],
+        rows: [
+          {
+            nuts_id: "ITI44",
+            year: 2026,
+            month,
+            predicted_cases: cases[month - 1][0],
+            population_total: 100000,
+          },
+        ],
       },
     });
   });
@@ -491,5 +528,128 @@ test("fractional predictions match the legend at exclusive upper boundaries", as
       level,
     );
     await expect(page.locator(".region-case-count > strong")).toHaveText(String(value));
+    await expect(page.locator(".population-rate")).toHaveText(String(value));
+  }
+});
+
+test("location forecasts send the chosen two- or three-month horizon", async ({ page }) => {
+  await completeLocation(page);
+  for (const horizon of [2, 3]) {
+    await page.locator("#location-horizon").selectOption(String(horizon));
+    await page.locator("#feature-human_count_lag_12").fill("8");
+    const request = page.waitForRequest("**/api/predict-location");
+    await page.getByRole("button", { name: "Predict cases", exact: true }).click();
+    expect((await request).postDataJSON().horizon).toBe(horizon);
+    await expect(page.locator("#preview-cases")).toHaveText("6.5");
+    await expect(page.locator("#preview-period")).toContainText(`${horizon} months ahead`);
+  }
+});
+
+test("future map months show forecasts and their origin without observed counts", async ({
+  page,
+}) => {
+  await page.route("**/api/runs", (route) =>
+    route.fulfill({
+      json: {
+        runs: ["h3"],
+        horizons: [{ horizon: 3, run: "h3" }],
+      },
+    }),
+  );
+  await page.route("**/api/run?*", (route) =>
+    route.fulfill({
+      json: {
+        model: "XGBoost",
+        weighted: true,
+        horizon: 3,
+        period: { year: 2027, month: 1 },
+        periods: [
+          { year: 2027, month: 1, partition: "forecast", has_target: false, has_prediction: true },
+        ],
+        rows: [
+          {
+            nuts_id: "ITI44",
+            year: 2027,
+            month: 1,
+            origin_year: 2026,
+            origin_month: 10,
+            partition: "forecast",
+            target: null,
+            predicted_cases: 3.5,
+          },
+        ],
+      },
+    }),
+  );
+  await page.reload();
+  await expect(page.locator("#startup-screen")).toBeHidden();
+  await expect(page.locator("#year-select")).toHaveValue("2027");
+  await expect(page.locator("#month-select")).toHaveValue("1");
+  await expect(page.locator("#map-horizon")).toHaveValue("3");
+  await expect(page.locator("#mode-chip")).toBeDisabled();
+  await expect(page.locator(".region-panel-meta")).toContainText("Forecast");
+  await expect(page.locator(".region-case-count > small")).toHaveText(
+    "Weighted XGBoost · forecast from October 2026",
+  );
+  await expect(page.locator(".region-case-count > strong")).toHaveText("3.5");
+});
+
+test("map horizons switch prediction and interval runs while preserving the selected month", async ({
+  page,
+}) => {
+  await page.route("**/api/runs", (route) =>
+    route.fulfill({
+      json: {
+        runs: ["h1", "h2", "h3"],
+        horizons: [1, 2, 3].map((horizon) => ({ horizon, run: `h${horizon}` })),
+      },
+    }),
+  );
+  await page.route("**/api/run?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const horizon = Number(query.get("id").slice(1));
+    const month = Number(query.get("month") || 11);
+    return route.fulfill({
+      json: {
+        model: "XGBoost",
+        horizon,
+        weighted: true,
+        prediction_interval: { level: 0.9, weighted: true },
+        period: { year: 2026, month },
+        periods: [10, 11].map((month) => ({
+          year: 2026,
+          month,
+          partition: "test",
+          has_target: true,
+          has_prediction: true,
+        })),
+        rows: [
+          {
+            nuts_id: "ITI44",
+            year: 2026,
+            month,
+            partition: "test",
+            target: 1,
+            prediction_lower: horizon,
+            prediction_upper: horizon + 5,
+            interval_status: "available",
+            predicted_cases: horizon * 10 + month,
+          },
+        ],
+      },
+    });
+  });
+  await page.reload();
+  await expect(page.locator("#startup-screen")).toBeHidden();
+  await page.locator("#month-select").selectOption("10");
+  await expect(page.locator(".region-case-count > strong")).toHaveText("20");
+  for (const horizon of [2, 3, 1]) {
+    await page.locator("#map-horizon").selectOption(String(horizon));
+    await expect(page.locator("#map-horizon")).toBeEnabled();
+    await expect(page.locator("#month-select")).toHaveValue("10");
+    await expect(page.locator(".region-case-count > strong")).toHaveText(String(horizon * 10 + 10));
+    await expect(page.locator(".region-interval > strong")).toHaveText(
+      `${horizon}–${horizon + 5} cases`,
+    );
   }
 });

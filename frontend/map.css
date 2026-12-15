@@ -218,14 +218,18 @@
 }
 
 .tooltip-level {
-  display: flex;
-  justify-content: space-between;
-  gap: 15px;
-  align-items: center;
+  display: grid;
+  gap: 4px;
   margin-top: 9px;
   padding-top: 8px;
   border-top: 1px solid #294056;
   font-size: 10px;
+}
+
+.tooltip-level > strong {
+  margin: 0;
+  color: #e4f6f4;
+  font: 500 20px var(--font-display);
 }
 
 .tooltip-interval {

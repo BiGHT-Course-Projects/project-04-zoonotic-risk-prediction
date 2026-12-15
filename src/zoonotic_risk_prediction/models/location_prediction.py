@@ -1,4 +1,4 @@
-"""Use the saved one-month case model with the location form's original units."""
+"""Use the saved case models with the location form's original units."""
 
 import json
 import math
@@ -11,6 +11,7 @@ import numpy as np
 from omegaconf import OmegaConf
 
 from zoonotic_risk_prediction.modeling.training import predict_regressor
+from zoonotic_risk_prediction.models.ui_runs import configured_run, run_horizon
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_RUN = ROOT / "outputs/train/2026-12-12/23-22-19"
@@ -52,20 +53,22 @@ for species in SPECIES:
     BOUNDS[f"{species}_observation_record_count_lag1"] = (0, None)
 
 
-def prepare_features(features, feature_names):
+def prepare_features(features, feature_names, calendar=None):
     """Validate original form values and convert them to training units/order."""
     if not isinstance(features, dict):
         raise TypeError("features must be an object containing all 28 numeric inputs")
-    if set(feature_names) != set(BOUNDS):
-        raise ValueError("This script supports the current 28-feature location model")
-    if set(features) != set(feature_names):
-        missing = sorted(set(feature_names) - set(features))
-        extra = sorted(set(features) - set(feature_names))
+    calendar_names = {"month", "origin_year", "origin_month"}
+    manual_names = [name for name in feature_names if name not in calendar_names]
+    if set(manual_names) != set(BOUNDS):
+        raise ValueError("This script supports the location model's 28 manual features")
+    if set(features) != set(manual_names):
+        missing = sorted(set(manual_names) - set(features))
+        extra = sorted(set(features) - set(manual_names))
         raise ValueError(
             f"Feature names do not match the model. Missing: {missing}; extra: {extra}"
         )
     values = {}
-    for name in feature_names:
+    for name in manual_names:
         value = features[name]
         if (
             isinstance(value, bool)
@@ -104,10 +107,15 @@ def prepare_features(features, feature_names):
     values["sp"] *= 100
     for name in LOG_FEATURES:
         values[name] = math.log1p(values[name])
+    values.update(calendar or {})
+    if not set(feature_names).issubset(values):
+        raise ValueError(
+            "Calendar features must be derived from the selected forecast period"
+        )
     return np.array([[values[name] for name in feature_names]], dtype=float)
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=6)
 def load_model(run_directory):
     """Load trusted local model artifacts once per run, without retraining."""
     run = Path(run_directory)
@@ -126,13 +134,13 @@ def load_model(run_directory):
 
 
 def prediction_period(payload):
-    """Validate the shared one-month forecast contract and return its dates."""
+    """Validate a one-, two- or three-month forecast and return its dates."""
     if not isinstance(payload, dict):
         raise TypeError(
             "Send a JSON object with observation_month, horizon and features"
         )
-    if type(payload.get("horizon")) is not int or payload["horizon"] != 1:
-        raise ValueError("The saved model supports only 1 month ahead")
+    if type(payload.get("horizon")) is not int or payload["horizon"] not in (1, 2, 3):
+        raise ValueError("Select a horizon of 1, 2 or 3 months ahead")
     try:
         observation = payload["observation_month"]
         if (
@@ -143,13 +151,14 @@ def prediction_period(payload):
             raise ValueError("Invalid observation month")
         year, month = map(int, observation.split("-"))
         date(year, month, 1)
-        target = date(year + (month == 12), month % 12 + 1, 1)
+        target_index = year * 12 + month - 1 + payload["horizon"]
+        target = date(target_index // 12, target_index % 12 + 1, 1)
     except (KeyError, AttributeError, TypeError, ValueError) as error:
         raise ValueError("observation_month must be a valid YYYY-MM date") from error
     return date(year, month, 1), target
 
 
-def predict_cases(model, matrix, weighted, target):
+def predict_cases(model, matrix, weighted, target, horizon=1):
     """Evaluate prepared model inputs and format one count prediction."""
     prediction = predict_regressor(model, matrix)
     if not np.isfinite(prediction).all():
@@ -162,13 +171,32 @@ def predict_cases(model, matrix, weighted, target):
         "model": "XGBoost",
         "weighted": weighted,
         "forecast_month": f"{target.year:04d}-{target.month:02d}",
-        "horizon": 1,
+        "horizon": horizon,
     }
 
 
-def predict_location(payload, run_directory=DEFAULT_RUN):
-    """Predict one month ahead from the form's JSON payload."""
-    _, target = prediction_period(payload)
-    model, names, weighted = load_model(str(Path(run_directory).resolve()))
-    matrix = prepare_features(payload.get("features"), names)
-    return predict_cases(model, matrix, weighted, target)
+def point_run(horizon, run_directory=None):
+    """Resolve a saved point model and reject mismatched forecast horizons."""
+    run = Path(run_directory) if run_directory is not None else configured_run(horizon)
+    if run is None:
+        if horizon != 1:
+            raise ValueError("No saved model is available for this forecast horizon")
+        run = DEFAULT_RUN
+    if run_horizon(run) != horizon:
+        raise ValueError("The selected saved model does not match the forecast horizon")
+    return run
+
+
+def predict_location(payload, run_directory=None):
+    """Select the matching saved model and derive calendar inputs automatically."""
+    observation, target = prediction_period(payload)
+    horizon = payload["horizon"]
+    run = point_run(horizon, run_directory)
+    model, names, weighted = load_model(str(run.resolve()))
+    calendar = {
+        "month": target.month,
+        "origin_year": observation.year,
+        "origin_month": observation.month,
+    }
+    matrix = prepare_features(payload.get("features"), names, calendar)
+    return predict_cases(model, matrix, weighted, target, horizon)

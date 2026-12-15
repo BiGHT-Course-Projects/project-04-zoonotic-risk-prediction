@@ -2,7 +2,32 @@ import { $, escapeHTML } from "./ui.js";
 
 export function createRegionPanel({ state, mapState, metricValue, periodLabel, partitionLabel }) {
   const formatNumber = new Intl.NumberFormat("en-GB");
+  const formatPopulation = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
+  const formatRate = new Intl.NumberFormat("en-GB", { maximumSignificantDigits: 4 });
   const isPrediction = () => state.mode === "prediction";
+  function renderPopulation(region, count) {
+    const population = region.output?.population_total;
+    const hasPopulation = Number.isFinite(population) && population >= 0;
+    const hasRate = hasPopulation && population > 0 && Number.isFinite(count) && count >= 0;
+    const rate = hasRate ? (count / population) * 100000 : null;
+    const rateLabel = isPrediction() ? "Predicted" : "Reported";
+    return `<section class="region-population" aria-label="Cases relative to population">
+      <span>${rateLabel} cases per 100,000 residents</span>
+      <strong class="population-rate">${Number.isFinite(rate) ? formatRate.format(rate) : "Not available"}</strong>
+      <details class="population-info">
+        <summary aria-label="About the population comparison" title="About the population comparison">
+          <span aria-hidden="true">i</span>
+        </summary>
+        <div class="population-explanation">
+          <p>Estimated population: <strong class="population-total">${hasPopulation ? formatPopulation.format(population) : "Not available"}</strong>.</p>
+          <p>Population sums the under-15, 15–64 and 65+ age groups.
+            Rate = cases ÷ population × 100,000.</p>
+          <p>High or low depends on the region's usual rate for the same month.
+            This tool has no validated high/low cutoff.</p>
+        </div>
+      </details>
+    </section>`;
+  }
   // Right-hand region details
   function predictionIntervalDetails(output) {
     const interval = state.predictionInterval;
@@ -20,7 +45,8 @@ export function createRegionPanel({ state, mapState, metricValue, periodLabel, p
     let detail = "No matching quantile predictions for this region and period.";
     if (output?.interval_status === "crossed")
       detail = "Unavailable: the model's lower quantile exceeds its upper quantile.";
-    if (available) detail = "5th–95th percentiles · separate unweighted quantile model.";
+    const quantileLabel = interval?.weighted ? "weighted" : "unweighted";
+    if (available) detail = `5th–95th percentiles · separate ${quantileLabel} quantile model.`;
     if (available && state.weighted)
       detail += " These are not bounds around the weighted estimate.";
     return {
@@ -34,9 +60,12 @@ export function createRegionPanel({ state, mapState, metricValue, periodLabel, p
 
   function renderPredictionInterval(output) {
     const { heading, range, detail } = predictionIntervalDetails(output);
-    const modelDescription = state.weighted
-      ? "a weighted XGBoost point model and an unweighted quantile model"
-      : "an XGBoost point model and an unweighted quantile model";
+    const pointLabel = state.weighted ? "a weighted XGBoost point model" : "an XGBoost point model";
+    const quantileLabel = state.predictionInterval?.weighted
+      ? "a weighted quantile model"
+      : "an unweighted quantile model";
+    const modelDescription = `${pointLabel} and ${quantileLabel}`;
+    const weightsDiffer = Boolean(state.weighted) !== Boolean(state.predictionInterval?.weighted);
     return `<section class="region-interval" aria-label="Prediction interval">
     <span>${heading}</span>
     <strong>${range}</strong>
@@ -57,7 +86,7 @@ export function createRegionPanel({ state, mapState, metricValue, periodLabel, p
         quantities.</p>
         <p><b>Current limitation.</b> The case estimate above and this range come from separate models:
           ${modelDescription}. Their region, dates and dataset split match, but their training objectives
-          differ${state.weighted ? " and their training weights differ" : ""}.
+          differ${weightsDiffer ? " and their training weights differ" : ""}.
           This range is not validated uncertainty for the point estimate above, which may lie outside it.
         </p>
         <p><b>Display rules.</b> Negative bounds are displayed as zero. Missing, non-finite, mismatched or
@@ -77,6 +106,9 @@ export function createRegionPanel({ state, mapState, metricValue, periodLabel, p
   }
 
   const SHAP_LABELS = {
+    month: "Forecast month",
+    origin_year: "Observation year",
+    origin_month: "Observation month",
     current_human_count: "Current human cases",
     human_count_lag_12: "Cases in forecast month last year",
     t2m: "Temperature",
@@ -217,12 +249,17 @@ export function createRegionPanel({ state, mapState, metricValue, periodLabel, p
     const caseCount = count == null ? "No data" : formatNumber.format(count);
     const modelCaption = state.weighted ? "Weighted XGBoost" : "XGBoost";
     const partition = escapeHTML(region.output?.partition || "prediction");
+    const origin = region.output?.origin_month
+      ? periodLabel({ year: region.output.origin_year, month: region.output.origin_month })
+      : null;
     let countCaption;
     if (prediction) {
       countCaption =
         count == null
           ? "No predicted count for this region and period"
-          : `${modelCaption} · ${partition} partition`;
+          : partition === "forecast" && origin
+            ? `${modelCaption} · forecast from ${origin}`
+            : `${modelCaption} · ${partition} partition`;
     } else if (region.observed == null) {
       countCaption = "No reported count for this region and period";
     } else {
@@ -239,6 +276,7 @@ export function createRegionPanel({ state, mapState, metricValue, periodLabel, p
     <div class="region-case-count">
       <span>${prediction ? "Predicted human cases" : "Reported human cases"}</span>
       <strong>${caseCount}</strong><small>${countCaption}</small>
+      ${renderPopulation(region, count)}
       ${prediction ? renderPredictionInterval(region.output) : ""}
     </div>
     ${prediction ? renderShap(region.output) : ""}

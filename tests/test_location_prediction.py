@@ -91,10 +91,10 @@ def test_missing_or_unknown_features_are_rejected(form_payload):
         prepare_features(features, list(BOUNDS))
 
 
-@pytest.mark.parametrize("horizon", [2, 3, True, "1"])
+@pytest.mark.parametrize("horizon", [0, 4, True, "1"])
 def test_other_horizons_are_not_silently_predicted(form_payload, horizon):
     form_payload["horizon"] = horizon
-    with pytest.raises(ValueError, match="only 1 month"):
+    with pytest.raises(ValueError, match="1, 2 or 3"):
         predict_location(form_payload)
 
 
@@ -135,3 +135,51 @@ def test_inference_uses_saved_model_without_retraining(tmp_path, form_payload):
     assert output["horizon"] == 1
     assert load_model(str(run.resolve()))[0] is load_model(str(run.resolve()))[0]
     assert (run / "model.joblib").read_bytes() == original
+
+
+@pytest.mark.parametrize("horizon", [1, 2, 3])
+def test_horizon_selects_model_and_derives_calendar_inputs(
+    tmp_path, monkeypatch, form_payload, horizon
+):
+    from zoonotic_risk_prediction.models import location_prediction as location
+
+    run = tmp_path / "model"
+    (run / ".hydra").mkdir(parents=True)
+    OmegaConf.save(
+        OmegaConf.create({"data": {"input_path": f"features_h{horizon}_all.parquet"}}),
+        run / ".hydra/config.yaml",
+    )
+    names = ["month", *BOUNDS, "origin_year", "origin_month"]
+
+    class Model:
+        matrix = None
+
+        def predict(self, matrix):
+            self.matrix = matrix
+            return np.array([2.5])
+
+    model = Model()
+    monkeypatch.setattr(
+        location, "configured_run", lambda h: run if h == horizon else None
+    )
+    monkeypatch.setattr(location, "load_model", lambda _: (model, names, True))
+    form_payload["horizon"] = horizon
+    result = location.predict_location(form_payload)
+    assert result["horizon"] == horizon
+    assert result["forecast_month"] == f"2027-0{horizon}"
+    assert model.matrix is not None
+    assert model.matrix[0, names.index("month")] == horizon
+    assert model.matrix[0, names.index("origin_year")] == 2026
+    assert model.matrix[0, names.index("origin_month")] == 12
+    assert result["predicted_cases"] == 2.5
+
+
+def test_explicit_run_cannot_silently_use_the_wrong_horizon(tmp_path, form_payload):
+    (tmp_path / ".hydra").mkdir()
+    OmegaConf.save(
+        OmegaConf.create({"data": {"input_path": "features_h1_all.parquet"}}),
+        tmp_path / ".hydra/config.yaml",
+    )
+    form_payload["horizon"] = 2
+    with pytest.raises(ValueError, match="does not match"):
+        predict_location(form_payload, tmp_path)

@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import math
 from pathlib import Path
 
 import polars as pl
@@ -214,6 +215,81 @@ def test_matching_unweighted_interval_stays_separate_from_weighted_estimate(
     assert (previous["prediction_lower"], previous["prediction_upper"]) == (1, 5)
 
 
+def test_future_predictions_keep_null_observations_matching_intervals_and_population(
+    paired_quantile_runs,
+):
+    for path in paired_quantile_runs.values():
+        historical = pl.read_parquet(path)
+        future = historical.tail(1).with_columns(
+            pl.lit(2027, dtype=pl.Int64).alias("year"),
+            pl.lit(1, dtype=pl.Int64).alias("month"),
+            pl.lit(12, dtype=pl.Int64).alias("origin_month"),
+            pl.lit(None, dtype=pl.Int64).alias("target"),
+            pl.lit("forecast").alias("partition"),
+        )
+        pl.concat([historical, future]).write_parquet(path)
+    point = paired_quantile_runs["point"]
+    pl.DataFrame(
+        {
+            "nuts_id": ["IT001"],
+            "year": [2027],
+            "month": [1],
+            "origin_year": [2026],
+            "origin_month": [12],
+            **{name: [math.log1p(100)] for name in server.POPULATION_FEATURES},
+        }
+    ).write_parquet(point.parent / "ui_features.parquet")
+    data = server.read_run(point)
+    assert data["period"] == {"year": 2027, "month": 1}
+    assert data["periods"][-1]["has_target"] is False
+    assert data["periods"][-1]["has_prediction"] is True
+    assert data["periods"][0]["has_target"] is True
+    row = data["rows"][0]
+    assert row["target"] is None
+    assert row["partition"] == "forecast"
+    assert row["origin_year"] == 2026 and row["origin_month"] == 12
+    assert row["interval_status"] == "available"
+    assert row["population_total"] == pytest.approx(300)
+
+
+def test_catalog_pairs_weighted_quantiles_and_requires_prepared_monthly_outputs(
+    paired_quantile_runs, monkeypatch
+):
+    point = paired_quantile_runs["point"].parent
+    quantile = paired_quantile_runs["quantile"].parent
+    config_path = quantile / ".hydra/config.yaml"
+    config = server.OmegaConf.load(config_path)
+    config.training.weighting.enabled = True
+    server.OmegaConf.save(config, config_path)
+    # These runs deliberately list only nuts_id/year as metadata, like the new
+    # exports. Exact restored month/origin columns must still enter the join.
+    for run in (point, quantile):
+        path = run / ".hydra/config.yaml"
+        config = server.OmegaConf.load(path)
+        config.data.metadata_columns = ["nuts_id", "year"]
+        server.OmegaConf.save(config, path)
+        pl.read_parquet(run / "predictions.parquet").write_parquet(
+            run / "ui_predictions.parquet"
+        )
+    monkeypatch.setattr(
+        server,
+        "configured_run",
+        lambda h, kind="point": (
+            (point if kind == "point" else quantile) if h == 1 else None
+        ),
+    )
+    prepared = point / "ui_predictions.parquet"
+    assert server.available_runs() == {str(point.relative_to(server.RUNS)): prepared}
+    data = server.read_run(prepared, year=2026, month=11)
+    assert data["prediction_interval"]["weighted"] is True
+    assert data["rows"][0]["prediction_lower"] == 2
+    bounds = quantile / "ui_predictions.parquet"
+    pl.read_parquet(bounds).with_columns(
+        pl.lit(1, dtype=pl.Int64).alias("origin_month")
+    ).write_parquet(bounds)
+    assert server.read_run(prepared)["rows"][0]["interval_status"] == "missing"
+
+
 @pytest.mark.parametrize(
     ("change", "expected"),
     [
@@ -394,3 +470,90 @@ def test_invalid_global_shap_artifact_does_not_hide_valid_local_explanations(
     result = server.read_run(saved_shap_run, 2026, 11)
     assert result["rows"][0]["shap_status"] == "available"
     assert result["shap_summary"]["features"] == []
+
+
+@pytest.fixture
+def saved_population_run(tmp_path):
+    source = tmp_path / "features.parquet"
+    feature_rows = []
+    prediction_rows = []
+    for month, counts in [(10, [10000, 30000, 10000]), (11, [20000, 60000, 20000])]:
+        metadata = {
+            "nuts_id": "IT001",
+            "year": 2026,
+            "month": month,
+            "origin_year": 2026,
+            "origin_month": month - 1,
+        }
+        feature_rows.append(
+            {
+                **metadata,
+                **{
+                    name: math.log1p(value)
+                    for name, value in zip(server.POPULATION_FEATURES, counts)
+                },
+            }
+        )
+        prediction_rows.append(
+            {**metadata, "prediction": 8.0, "target": 7, "partition": "test"}
+        )
+    # Same target period, different origin: it must not enter the denominator.
+    feature_rows.append({**feature_rows[-1], "origin_month": 8})
+    pl.DataFrame(feature_rows).write_parquet(source)
+    point = tmp_path / "predictions.parquet"
+    pl.DataFrame(prediction_rows).write_parquet(point)
+    (tmp_path / ".hydra").mkdir()
+    server.OmegaConf.save(
+        server.OmegaConf.create({"data": {"input_path": str(source)}}),
+        tmp_path / ".hydra/config.yaml",
+    )
+    return point, source
+
+
+def test_population_inverts_each_log1p_age_group_and_matches_exact_period(
+    saved_population_run,
+):
+    point, _ = saved_population_run
+    latest = server.read_run(point)["rows"][0]
+    assert latest["population_total"] == pytest.approx(100000)
+    assert latest["predicted_cases"] == 8.0
+    assert server.read_run(point, 2026, 10)["rows"][0][
+        "population_total"
+    ] == pytest.approx(50000)
+
+
+@pytest.mark.parametrize("value", [None, float("nan"), float("inf"), -1.0, 1000.0])
+def test_incomplete_or_invalid_population_is_unavailable(saved_population_run, value):
+    point, source = saved_population_run
+    pl.read_parquet(source).with_columns(
+        pl.lit(value, dtype=pl.Float64).alias("population_less_15y")
+    ).write_parquet(source)
+    row = server.read_run(point)["rows"][0]
+    assert row["population_total"] is None
+    assert row["predicted_cases"] == 8.0
+
+
+def test_duplicate_population_rows_are_unavailable_not_summed(saved_population_run):
+    point, source = saved_population_run
+    frame = pl.read_parquet(source)
+    pl.concat([frame, frame.filter(pl.col("month") == 11)]).write_parquet(source)
+    assert server.read_run(point)["rows"][0]["population_total"] is None
+    assert server.read_run(point, 2026, 10)["rows"][0][
+        "population_total"
+    ] == pytest.approx(50000)
+
+
+def test_missing_population_file_preserves_predictions(saved_population_run):
+    point, source = saved_population_run
+    source.unlink()
+    row = server.read_run(point)["rows"][0]
+    assert row["population_total"] is None
+    assert row["predicted_cases"] == 8.0
+
+
+def test_zero_population_is_preserved_for_unavailable_ratio(saved_population_run):
+    point, source = saved_population_run
+    pl.read_parquet(source).with_columns(
+        *[pl.lit(0.0).alias(name) for name in server.POPULATION_FEATURES]
+    ).write_parquet(source)
+    assert server.read_run(point)["rows"][0]["population_total"] == 0.0

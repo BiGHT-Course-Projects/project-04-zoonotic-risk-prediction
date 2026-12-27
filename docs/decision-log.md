@@ -205,3 +205,73 @@ We will thus put a great effort in making our predictions performant but also ac
 - **Options considered:** Convert the model outputs to CSV or read the Parquet files through a Python server before displaying their contents in the web app.
 - **Rationale:** Reading Parquet through a Python server requires more setup but makes the UI easier to use and avoids maintaining duplicate prediction files.
 - **Impact / follow-up:** Run the UI through the Python server and retain clear labels distinguishing training predictions, test predictions, and observed data.
+
+---
+
+### 2026-12-02
+
+- **Decision:** Replace each reported `<5` case count with a random draw of 2 or 3.
+- **Context:** When reported count is under 5 cases, ECDC does not provide the exact values.
+- **Options considered:** Exclude suppressed reports; use a fixed replacement; use a random replacement.
+- **Rationale:** A replacement retains these reports for modelling while acknowledging that their exact counts are unavailable.
+- **Impact / follow-up:** Draw 2 or 3 with equal probability using a reproducible seed. These values are estimates, not observed counts.
+
+---
+
+### 2026-12-02
+
+- **Decision:** Provide a manual GAUL-to-NUTS mapping for the final dataset, assisted by an LLM, to retain as much geographical information as possible.
+- **Context:** Location classifications differ between data sources, and automatic mapping may leave locations unresolved.
+- **Options considered:** Discard unmatched locations; rely only on automatic mapping; supplement it with a manually prepared mapping.
+- **Rationale:** A reviewed manual mapping can recover information that would otherwise be lost.
+- **Impact / follow-up:** Check the proposed mappings, especially ambiguous and one-to-many matches, before using them. Document unresolved locations and any exclusions.
+
+---
+
+### 2026-12-02
+
+- **Decision:** Exclude Kosovo, the UK and Switzerland from the monthly regional target dataset.
+- **Context:** Reporting is not consistent across all locations. Switzerland is not part of the EU, the UK is no longer part of the EU, and Kosovo's reports lack precise locations.
+- **Options considered:** Include all reported countries; exclude locations that cannot be consistently included.
+- **Rationale:** Inconsistent reporting and insufficient geographical detail prevent these locations from being included consistently in the regional target dataset.
+- **Impact / follow-up:** Apply the exclusions during preprocessing and document their effect on geographical coverage. This limits the earlier objective of UK coverage under NUTS 2021.
+
+---
+
+### 2026-12-06
+
+- **Decision:** Use provisional risk-level bins of `<1`, `1 to 5`, `5 to 10`, and `10+` cases while waiting for WHO guidance.
+- **Context:** The team has not received an answer from WHO on suitable risk levels.
+- **Options considered:** Wait for WHO guidance; use project-defined bins; revise the bins when guidance becomes available.
+- **Rationale:** The project needs an interpretable way to present risk while acknowledging that the thresholds have not been validated by WHO.
+- **Impact / follow-up:** Clarify how values exactly at 1, 5, and 10 are assigned so that the bins are mutually exclusive and exhaustive. Revisit the thresholds if WHO provides guidance.
+
+---
+
+### 2026-12-08
+
+- **Decision:** Exclude the COVID-19 years, without additionally restricting the dataset to recent years or countries that have reported cases.
+- **Context:** Pandemic conditions and reporting may be out of distribution. Reporting also appeared more complete from 2018 onwards, and some countries may not report cases, potentially introducing bias.
+- **Options considered:** Retain all data; exclude COVID-19 years; use only years from 2018 onwards; use only countries that have reported cases.
+- **Rationale:** We compared restricted datasets and chose to remove the unusual pandemic period rather than apply the other restrictions.
+- **Impact / follow-up:** Document the excluded years and compare results with data that retains them, without assuming that any improvement proves its cause.
+
+---
+
+### 2026-12-09
+
+- **Decision:** Use Optuna for hyperparameter tuning with weighted MAE as the point-model objective.
+- **Context:** Model settings need systematic tuning, and errors across case-count levels may not be equally important.
+- **Options considered:** Manual tuning; automated tuning with unweighted MAE; automated tuning with weighted MAE.
+- **Rationale:** Optuna delegates the search, while weighting allows the tuning objective to reflect the project's priorities across case counts.
+- **Impact / follow-up:** Document the weights and search space, tune on a validation set, and keep the test set separate from tuning. This supersedes the earlier no-tuning approach for the POC when tuning is introduced.
+
+---
+
+### 2026-12-09
+
+- **Decision:** Use a multi-criterion objective when tuning quantile models with Optuna.
+- **Context:** A quantile model's usefulness cannot necessarily be captured by a single point-prediction error.
+- **Options considered:** Tune using a single error measure; use an objective that accounts for multiple aspects of quantile predictions.
+- **Rationale:** Considering multiple aspects can better reflect the intended use of prediction intervals.
+- **Impact / follow-up:** Specify and justify the objective, its component metrics and their relative weights before interpreting tuning results; evaluate on held-out data.

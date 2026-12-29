@@ -1,4 +1,5 @@
 import { $ } from "./ui.js";
+import { svgPoint, zoomView } from "./map-geometry.js";
 import {
   INITIAL_VIEW,
   MIN_VIEW_WIDTH,
@@ -13,6 +14,41 @@ import {
   TOOLTIP_MARGIN_PX,
 } from "./map-config.js";
 
+// One keyboard handler per map avoids attaching listeners to every region.
+export function setupMapKeyboard({ map, getAreas, getSelectedId, selector, attribute, onSelect }) {
+  // Keep the last focused area in the tab order, including when focus comes
+  // from assistive technology rather than an arrow-key event.
+  map.addEventListener("focusin", (event) => {
+    const focused = event.target.closest(selector);
+    if (!focused || !map.contains(focused)) return;
+    const previous = map.querySelector(`${selector}[tabindex="0"]`);
+    if (previous && previous !== focused) previous.setAttribute("tabindex", "-1");
+    focused.setAttribute("tabindex", "0");
+  });
+  map.addEventListener("keydown", (event) => {
+    const areas = getAreas();
+    if (!areas.length) return;
+    const focused = event.target.closest(selector)?.getAttribute(attribute);
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      const id = focused || getSelectedId() || areas[0].id;
+      onSelect(id);
+      return;
+    }
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+    event.preventDefault();
+    const direction = ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 1;
+    const current = areas.findIndex((area) => area.id === (focused || getSelectedId()));
+    const next =
+      current < 0
+        ? direction > 0
+          ? 0
+          : areas.length - 1
+        : (current + direction + areas.length) % areas.length;
+    areas[next].element.focus();
+  });
+}
+
 export function createMapNavigation({ mapSvg, mapState, onSelect, tooltipContent }) {
   let mapPointer = null;
   // Map navigation
@@ -22,23 +58,12 @@ export function createMapNavigation({ mapSvg, mapState, onSelect, tooltipContent
   }
 
   function mapPoint(event, inverse = mapSvg.getScreenCTM()?.inverse()) {
-    return inverse
-      ? new DOMPoint(event.clientX, event.clientY).matrixTransform(inverse)
-      : { x: 0, y: 0 };
+    return inverse ? svgPoint(event, inverse) : { x: 0, y: 0 };
   }
 
   function zoomMap(factor, point) {
     stopCenterAnimation();
-    const old = mapState.view;
-    const w = Math.max(MIN_VIEW_WIDTH, Math.min(MAX_VIEW_WIDTH, old.w * factor));
-    const ratio = w / old.w;
-    const center = point || { x: old.x + old.w / 2, y: old.y + old.h / 2 };
-    mapState.view = {
-      x: center.x - (center.x - old.x) * ratio,
-      y: center.y - (center.y - old.y) * ratio,
-      w,
-      h: old.h * ratio,
-    };
+    mapState.view = zoomView(mapState.view, factor, MIN_VIEW_WIDTH, MAX_VIEW_WIDTH, point);
     applyMapView();
   }
 
@@ -96,6 +121,15 @@ export function createMapNavigation({ mapSvg, mapState, onSelect, tooltipContent
     }
     centerAnimation = requestAnimationFrame(animate);
   }
+
+  setupMapKeyboard({
+    map: mapSvg,
+    getAreas: () => mapState.regions,
+    getSelectedId: () => mapState.selected?.id,
+    selector: "[data-raw-region]",
+    attribute: "data-raw-region",
+    onSelect,
+  });
 
   // Pointer controls: click to select, drag to pan, scroll to zoom
   mapSvg.addEventListener("pointerdown", (event) => {

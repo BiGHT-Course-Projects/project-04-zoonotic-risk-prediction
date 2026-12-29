@@ -215,6 +215,10 @@ observation month, enter current cases and the forecast month's case count one
 year earlier, then click **Predict cases**. The result is calculated by the
 model; no fixed preview or risk classification is shown.
 
+The observation-month dropdown lists only months with saved public features,
+grouped by year with the latest first. Changing horizons keeps the selected
+month when it is available; otherwise, select a month from the new list.
+
 The backend reads the public-feature table named by that model's saved config.
 It selects the exact region, origin month and target month for that horizon,
 replaces `current_human_count` and `human_count_lag_12` with your entries, and
@@ -246,7 +250,12 @@ batch prediction for all regions and sums their non-negative displayed estimates
 for the country total. The page shows the total and a regional results table,
 and offers **Download predictions CSV**. Uploaded inputs/results also become
 available in the NUTS3 forecast map/editor. No country total is substituted for
-regional inputs. Regional entries are the source for country totals, isolated by
+regional inputs. Switching to NUTS3 selects a region of the current country and
+shows its imported counts and prediction immediately. Returning to Whole country
+selects that region's parent country; the previously selected region is remembered.
+Importing another horizon retains the existing horizons' predictions when current
+case counts are unchanged. Changed current counts invalidate those older predictions.
+Regional entries are the source for country totals, isolated by
 observation month. Editing a NUTS3 count immediately updates the parent country's
 reported sum and invalidates its old forecast. Recalculation builds a fresh CSV
 from the current regional entries, so an older uploaded CSV cannot overwrite edits.
@@ -269,13 +278,14 @@ its result without another inference request. Reloading clears drafts/results.
 NUTS3 colors use the first map's exclusive upper cutoffs: 1, 5, and 10.
 Country cutoffs remain **10×** the regional cutoffs: `[0, 10)`, `[10, 50)`,
 `[50, 100)`, and `[100, ∞)`, labeled `0–9`, `10–49`, `50–99`, and `100+`.
-Country colors use summed counts, with no averaging or
-normalization. The legend switches with the geographic scope. Partial national
-sums and count coverage appear in details; country colors require a count for
-every NUTS3 region, so missing regions are never silently counted as zero.
-These are display classes for case counts. A separate outline marks areas with
-a current calculated prediction. The map uses
-detailed NUTS boundaries and supports keyboard selection, panning and zooming.
+Country colors use summed predictions, with no averaging or normalization. The
+map shows predictions only. Missing or invalidated forecasts are gray; reported
+counts remain available in the editor. After a country prediction, use **View
+NUTS3 regions on map** to inspect regional predictions and edit their inputs.
+Individual region forecasts and manual location predictions show their top five
+SHAP contributions where available. These explain the raw model estimate, before
+any zero clipping, and do not establish causality. The map uses detailed NUTS
+boundaries and supports keyboard selection, panning and zooming.
 Country boundaries can be regenerated with:
 
 ```bash
@@ -297,9 +307,20 @@ forecast page uses the feature table’s existing training units.
 Browser scripts use native ES modules with explicit imports. `app.js` keeps the
 Europe map's state and period selection private; `map-loader.js` draws regions,
 `map-navigation.js` handles pan/zoom/centering, `region-search.js` handles search,
-and `region-panel.js` renders the selected region. Shared map settings live in
-`map-config.js`, and both maps use the projection in `map-geometry.js`.
+and `region-panel.js` renders the selected region. `forecast.js` handles the
+forecast page's controls and requests; `forecast-drafts.js` contains the shared
+validation, country aggregation, CSV serialization, and response checks for in-memory regional drafts.
+`location-preview.js` builds and submits the manual form. Shared map settings
+live in `map-config.js`, and both maps use the projection and zoom calculations
+in `map-geometry.js`. `data.js` caches map downloads and handles API responses
+and read timeouts; `ui.js` contains shared presentation helpers, including SHAP
+labels and bars.
 Observed counts are normalized from the API's `target` field to `observed` in UI state.
+
+Both maps support keyboard selection: focus a map, use the arrow keys to move
+between areas, then press Enter or Space. The main map also supports searching
+by region name or NUTS code. The compressed map assets require browser support
+for the standard `DecompressionStream` API; without it, the map cannot load.
 
 `assets/map-data.json.gz` contains only region IDs, labels and country names.
 Detailed geometry comes from the NUTS GeoJSON and is projected in the browser;
@@ -310,12 +331,14 @@ label asset from the shared NUTS reference with:
 uv run python frontend/tools/prepare_map.py
 ```
 
-From `frontend/`, install development tools and run the checks:
+The frontend development checks require Node.js 24 or newer. From `frontend/`,
+install development tools and run the checks:
 
 ```bash
 npm ci
 npx playwright install chromium
 npm run format:check
+npm run lint
 npm test
 ```
 
@@ -324,7 +347,7 @@ installation can be used with `PLAYWRIGHT_CHANNEL=chrome npm test`.
 
 The browser suite runs at desktop and mobile widths. It covers stable navigation,
 required fields, numeric bounds, animal status/count consistency, reset behavior,
-keyboard focus, and the form working without training data. Tests use small
+keyboard navigation, timeout recovery, draft validation, and forms working without training data. Tests use small
 fixture responses and a temporary static server on port 4185, so no real datasets
 or saved models are required. GitHub Actions runs these checks separately from
 the Python pipeline tests.

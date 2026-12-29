@@ -132,6 +132,7 @@ const test = base.extend({
               predicted_cases: 7.25,
               raw_prediction: 7.25,
               clipped_to_zero: false,
+              shap_top5: [{ feature: "tcc", value: -1.25 }],
             },
           ],
         },
@@ -160,7 +161,8 @@ async function completeLocation(page) {
   await page.locator("#location-view-button").click();
   await page.locator("#location-country").fill("Tanzania");
   await page.locator("#location-region").fill("Dar es Salaam");
-  await page.locator("#location-month").fill("2026-12");
+  await page.locator("#location-year").fill("2026");
+  await page.locator("#location-month-select").selectOption("12");
   await page.locator("#location-horizon").selectOption("1");
   const values = {
     current_human_count: "12",

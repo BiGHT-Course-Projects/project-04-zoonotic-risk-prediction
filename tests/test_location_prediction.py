@@ -183,3 +183,25 @@ def test_explicit_run_cannot_silently_use_the_wrong_horizon(tmp_path, form_paylo
     form_payload["horizon"] = 2
     with pytest.raises(ValueError, match="does not match"):
         predict_location(form_payload, tmp_path)
+
+
+def test_shap_contributions_match_predictions_and_reject_mismatch():
+    from zoonotic_risk_prediction.models.location_prediction import (
+        prediction_explanations,
+    )
+
+    features = np.array([[0.0, 1.0], [1.0, 0.0], [2.0, 2.0], [3.0, 1.0]])
+    model = XGBRegressor(n_estimators=4, max_depth=2, n_jobs=1)
+    model.fit(features, np.array([0.0, 1.0, 3.0, 4.0]))
+    predictions = model.predict(features)
+    explanations = prediction_explanations(
+        model, features, ["first", "second"], predictions
+    )
+    assert all(
+        {row["feature"] for row in explanation} == {"first", "second"}
+        for explanation in explanations
+    )
+    assert (
+        prediction_explanations(model, features[:1], ["first", "second"], [999])[0]
+        is None
+    )

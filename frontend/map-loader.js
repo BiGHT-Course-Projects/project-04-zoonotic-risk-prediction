@@ -3,7 +3,7 @@ import { MapGeometry } from "./map-geometry.js";
 import { makeSVG } from "./ui.js";
 import { GEOMETRY_BATCH_SIZE, DRAW_PROGRESS_START, DRAW_PROGRESS_RANGE } from "./map-config.js";
 
-export async function loadRegions({ onProgress, onSelect }) {
+export async function loadRegions({ onProgress }) {
   await onProgress(30, "Loading region names…");
   const regionData = await loadMapMetadata();
   const metadata = new Map(regionData.regions.map((region) => [region.id, region]));
@@ -28,12 +28,6 @@ export async function loadRegions({ onProgress, onSelect }) {
       "data-raw-region": id,
       role: "button",
       tabindex: -1,
-    });
-    element.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        onSelect(id);
-      }
     });
     fragment.append(element);
     const region = metadata.get(id);

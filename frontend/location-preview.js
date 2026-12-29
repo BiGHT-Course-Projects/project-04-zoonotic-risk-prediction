@@ -1,4 +1,7 @@
+import { renderPredictionShap } from "./ui.js";
+import { readApiJSON } from "./data.js";
 import { ForecastPeriods } from "./forecast-periods.js";
+import { MapScale } from "./map-scale.js";
 // Predict with the saved model through the local Python endpoint.
 (() => {
   const form = document.querySelector("#location-form");
@@ -7,6 +10,21 @@ import { ForecastPeriods } from "./forecast-periods.js";
   const submit = form.querySelector('button[type="submit"]');
   let requestVersion = 0;
   let pendingRequest = null;
+
+  const yearInput = byId("location-year");
+  const monthSelect = byId("location-month-select");
+  function observationMonth() {
+    const year = Number(yearInput.value);
+    return Number.isInteger(year) && year >= 1 && year <= 9998 && monthSelect.value
+      ? `${String(year).padStart(4, "0")}-${monthSelect.value}`
+      : "";
+  }
+  function clearCaseHistory() {
+    form.elements.current_human_count.value = "";
+    form.elements.human_count_lag_12.value = "";
+  }
+  yearInput.addEventListener("input", clearCaseHistory);
+  monthSelect.addEventListener("change", clearCaseHistory);
 
   // The Python endpoint converts friendly units to the saved model's units.
   const caseHistory = [
@@ -220,7 +238,7 @@ import { ForecastPeriods } from "./forecast-periods.js";
         .join(", ") || "Your location";
     const horizon = Number(form.elements.horizon.value);
     let period = `${horizon} ${horizon === 1 ? "month" : "months"} ahead`;
-    const periods = ForecastPeriods.from(form.elements.observation_month.value, horizon);
+    const periods = ForecastPeriods.from(observationMonth(), horizon);
     if (periods) period = `${periods.target} · ${period}`;
     byId("location-history-period").textContent = periods
       ? `Observation cases: ${periods.origin}. Historical cases: ${periods.history}, one year before the forecast month.`
@@ -235,7 +253,9 @@ import { ForecastPeriods } from "./forecast-periods.js";
     submit.disabled = false;
     submit.setAttribute("aria-busy", "false");
     result.classList.remove("has-preview");
+    byId("preview-shap").hidden = true;
     byId("preview-cases").textContent = "—";
+    delete byId("preview-cases").dataset.caseLevel;
     byId("preview-cases-note").textContent = "Your model estimate will appear here.";
     byId("preview-status").textContent =
       "Complete every field, then predict cases for the selected period.";
@@ -244,13 +264,9 @@ import { ForecastPeriods } from "./forecast-periods.js";
 
   form.addEventListener("input", clearPreview);
   form.addEventListener("change", clearPreview);
-  for (const name of ["observation_month", "horizon"]) {
-    form.elements[name].addEventListener("change", () => {
-      if (name === "observation_month") form.elements.current_human_count.value = "";
-      form.elements.human_count_lag_12.value = "";
-      clearPreview();
-    });
-  }
+  form.elements.horizon.addEventListener("change", () => {
+    form.elements.human_count_lag_12.value = "";
+  });
   // Read values after the browser has applied the native form reset.
   form.addEventListener("reset", () =>
     setTimeout(() => {
@@ -279,24 +295,26 @@ import { ForecastPeriods } from "./forecast-periods.js";
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          observation_month: form.elements.observation_month.value,
+          observation_month: observationMonth(),
           horizon: Number(form.elements.horizon.value),
           features,
         }),
         signal: controller.signal,
       });
-      const data = await response.json();
+      const data = await readApiJSON(response, "The prediction could not be calculated.");
       if (version !== requestVersion) return;
-      if (!response.ok) throw new Error(data.error || "The prediction could not be calculated.");
       if (!Number.isFinite(data.predicted_cases))
         throw new Error("The server returned an invalid prediction.");
       result.classList.add("has-preview");
       byId("preview-cases").textContent = new Intl.NumberFormat("en-GB", {
         maximumFractionDigits: 3,
       }).format(data.predicted_cases);
+      byId("preview-cases").dataset.caseLevel = MapScale.caseLevel(data.predicted_cases);
       byId("preview-cases-note").textContent =
         `${data.weighted ? "Weighted XGBoost" : "XGBoost"} · saved model${data.clipped_to_zero ? " · negative estimate shown as zero" : ""}`;
-      byId("preview-status").textContent = "Prediction calculated from your inputs.";
+      renderPredictionShap(byId("preview-shap"), data.shap_top5);
+      byId("preview-status").textContent =
+        `Prediction calculated: ${byId("preview-cases").textContent} cases.`;
       if (window.matchMedia("(max-width: 850px)").matches) {
         result.scrollIntoView({
           behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches

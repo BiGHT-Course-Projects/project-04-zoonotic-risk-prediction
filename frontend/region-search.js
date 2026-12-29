@@ -49,6 +49,7 @@ export function setupRegionSearch({ getRegions, onSelect }) {
   $("#region-search-input").addEventListener("input", searchRegions);
   $("#region-search-input").addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
+      event.stopPropagation();
       event.currentTarget.value = "";
       searchRegions();
     }

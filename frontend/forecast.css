@@ -114,34 +114,24 @@
   outline: none;
   -webkit-tap-highlight-color: transparent;
   fill: var(--case-fill, #162635);
-  stroke: var(--case-stroke, #354758);
+  stroke: var(--case-stroke, #54758d);
+  stroke-width: 0.48;
+  stroke-opacity: 0.8;
   fill-rule: evenodd;
   cursor: pointer;
   vector-effect: non-scaling-stroke;
 }
-
-.forecast-area.country-area {
-  stroke-width: 0.6;
-}
-.forecast-area.region-area {
-  stroke-width: 0.45;
-}
-.forecast-area:hover {
+.forecast-area:hover,
+.forecast-area:focus-visible {
   stroke: #a6e8ff;
-  stroke-width: 1.3;
-}
-.forecast-area.is-predicted {
-  stroke: #9dcfe0;
-  stroke-width: 1.1;
+  stroke-width: 1;
+  stroke-opacity: 1;
 }
 .forecast-area.is-selected {
-  stroke: #cef3ff;
-  stroke-width: 1.6;
-}
-.forecast-area:focus-visible {
-  outline: none;
-  stroke: #e0f8ff;
-  stroke-width: 2;
+  stroke: #d3f4ff;
+  stroke-width: 1.7;
+  stroke-opacity: 1;
+  filter: drop-shadow(0 0 4px #40bfff88);
 }
 .forecast-country-outline {
   fill: none;
@@ -173,18 +163,6 @@
   width: 100%;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-}
-.forecast-prediction-key {
-  order: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.forecast-prediction-key > i {
-  width: 8px;
-  height: 8px;
-  border: 1px solid #9dcfe0;
-  border-radius: 2px;
 }
 .forecast-legend-bin {
   display: inline-flex;
@@ -415,12 +393,12 @@
   color: #b3c7d6;
   font-size: 12px;
 }
-.forecast-result strong {
+.forecast-result > strong {
   display: block;
   font: 48px var(--font-display);
   margin-top: 10px;
 }
-.forecast-result p {
+.forecast-result > p {
   color: #99aec1;
   font-size: 12px;
   line-height: 1.7;
@@ -432,7 +410,7 @@
   font-size: 12px;
   line-height: 1.7;
 }
-.forecast-result small {
+.forecast-result > small {
   display: block;
   margin-top: 17px;
   color: #99aec1;

@@ -138,10 +138,13 @@ function updateRegionSelection() {
     );
   }
   mapState.regions.forEach((region) => {
+    const selected = region.id === mapState.selected?.id;
     region.element.setAttribute(
       "class",
-      `raw-boundary ${region.level}${region.id === mapState.selected?.id ? " selected" : ""}`,
+      `raw-boundary ${region.level}${selected ? " selected" : ""}`,
     );
+    region.element.setAttribute("aria-pressed", String(selected));
+    region.element.setAttribute("tabindex", selected ? "0" : "-1");
   });
 }
 
@@ -218,19 +221,21 @@ function updateYearOptions() {
     if (state.mode === "data" && !selected.has_target) state.mode = "prediction";
   }
   const years = [...new Set(periods.map((period) => period.year))];
-  $("#year-select").innerHTML = years.length
-    ? years.map((year) => `<option value="${year}">${year}</option>`).join("")
-    : "<option>No available years</option>";
+  $("#year-select").replaceChildren(
+    ...(years.length
+      ? years.map((year) => new Option(String(year), String(year)))
+      : [new Option("No available years", "")]),
+  );
   $("#year-select").value = selected ? String(selected.year) : "";
   $("#year-select").disabled = !selected;
   const months = periods.filter((period) => period.year === state.year && period.month != null);
   $("#month-control").hidden = !months.length;
-  $("#month-select").innerHTML = months
-    .map(
+  $("#month-select").replaceChildren(
+    ...months.map(
       ({ month }) =>
-        `<option value="${month}">${monthFormatter.format(new Date(Date.UTC(2000, month - 1)))}</option>`,
-    )
-    .join("");
+        new Option(monthFormatter.format(new Date(Date.UTC(2000, month - 1))), String(month)),
+    ),
+  );
   $("#month-select").value = state.month == null ? "" : String(state.month);
   $("#month-select").disabled = !months.length;
 }
@@ -279,7 +284,7 @@ function resetRegionSelection() {
 }
 $("#focus-region").addEventListener("click", navigation.zoomToSelected);
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && mapState.selected) resetRegionSelection();
+  if (event.key === "Escape" && !$("#map-view").hidden && mapState.selected) resetRegionSelection();
 });
 
 function selectRegion(id) {
@@ -308,20 +313,21 @@ async function loadMap() {
     await showLoading(5, "Loading XGBoost predictions…");
     const { runs, horizons } = await fetchTrainingJSON("/api/runs");
     horizonRuns = horizons || runs.map((run) => ({ horizon: 1, run }));
-    $("#map-horizon").innerHTML = horizonRuns
-      .map(
-        ({ horizon, run }) =>
-          `<option value="${horizon}"${run ? "" : " disabled"}>${horizon} ${horizon === 1 ? "month" : "months"} ahead${run ? "" : " · feature data needed"}</option>`,
-      )
-      .join("");
+    $("#map-horizon").replaceChildren(
+      ...horizonRuns.map(({ horizon, run }) => {
+        const option = new Option(
+          `${horizon} ${horizon === 1 ? "month" : "months"} ahead${run ? "" : " · feature data needed"}`,
+          String(horizon),
+        );
+        option.disabled = !run;
+        return option;
+      }),
+    );
     $("#map-horizon").disabled = false;
     if (!runs.length) throw new Error("The XGBoost prediction output is not available.");
     await showLoading(15, "Reading monthly predictions…");
     await selectTrainingRun(runs[0]);
-    const { fragment, regions } = await loadRegions({
-      onProgress: showLoading,
-      onSelect: selectRegion,
-    });
+    const { fragment, regions } = await loadRegions({ onProgress: showLoading });
     mapState.regions = regions;
     await showLoading(92, "Applying model values to the map…");
     $("#raw-boundary-map").append(fragment);
@@ -342,7 +348,10 @@ async function loadMap() {
         ? "The request took too long. Check that the Python server is running, then try again."
         : error.message;
     $("#startup-progress").hidden = true;
-    $("#startup-hint").textContent = "Start the map with: uv run python scripts/serve_ui.py";
+    $("#startup-hint").textContent =
+      error.name === "NotSupportedError"
+        ? "Use an up-to-date browser to view the map."
+        : "Start the map with: uv run python scripts/serve_ui.py";
     $("#startup-retry").hidden = false;
   }
 }

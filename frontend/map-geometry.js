@@ -28,3 +28,20 @@ export const MapGeometry = (() => {
     },
   };
 })();
+
+// Shared viewport math keeps zoom behavior consistent across both maps.
+export function zoomView(view, factor, minWidth, maxWidth, point) {
+  const width = Math.max(minWidth, Math.min(maxWidth, view.w * factor));
+  const ratio = width / view.w;
+  const center = point || { x: view.x + view.w / 2, y: view.y + view.h / 2 };
+  return {
+    x: center.x - (center.x - view.x) * ratio,
+    y: center.y - (center.y - view.y) * ratio,
+    w: width,
+    h: view.h * ratio,
+  };
+}
+
+export function svgPoint(event, inverse) {
+  return new DOMPoint(event.clientX, event.clientY).matrixTransform(inverse);
+}

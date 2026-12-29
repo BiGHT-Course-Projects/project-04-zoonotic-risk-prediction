@@ -1,4 +1,4 @@
-import { $, escapeHTML } from "./ui.js";
+import { $, escapeHTML, renderShapFeature } from "./ui.js";
 
 export function createRegionPanel({ state, mapState, metricValue, periodLabel, partitionLabel }) {
   const formatNumber = new Intl.NumberFormat("en-GB");
@@ -79,7 +79,7 @@ export function createRegionPanel({ state, mapState, metricValue, periodLabel, p
         <p><b>How should it be interpreted?</b> For a well-calibrated model, about 90% of observed counts
         would fall inside their intervals across comparable forecasts. An individual count can fall outside.
         The 90% label is a target coverage level, not a guarantee.</p>
-        <p><b>Is this a confidence interval?</b> A prediction interval describes uncertainty in a case count.
+        <p><b>Is this a confidence interval?</b> No. This is a prediction interval for a case count.
         A confidence interval for the mean describes uncertainty in an estimated average; these are different
         quantities.</p>
         <p><b>Current limitation.</b> The case estimate above and this range come from separate models:
@@ -101,59 +101,6 @@ export function createRegionPanel({ state, mapState, metricValue, periodLabel, p
     return `<div class="tooltip-interval">
       <span>${heading}</span><strong>${range}</strong><small>${detail}</small>
     </div>`;
-  }
-
-  const SHAP_LABELS = {
-    month: "Forecast month",
-    origin_year: "Observation year",
-    origin_month: "Observation month",
-    current_human_count: "Current human cases",
-    human_count_lag_12: "Cases in forecast month last year",
-    t2m: "Temperature",
-    d2m: "Dew-point temperature",
-    tp: "Precipitation",
-    swvl1: "Soil moisture · layer 1",
-    swvl2: "Soil moisture · layer 2",
-    si10: "Wind speed",
-    e: "Evaporation",
-    ro: "Runoff",
-    tcc: "Cloud cover",
-    sp: "Surface pressure",
-    population_density: "Population density",
-    gdp_per_capita: "GDP per capita",
-    population_less_15y: "Population under 15",
-    population_15_64y: "Population aged 15–64",
-    population_over_65y: "Population over 65",
-    urban_rural_classification: "Urban/rural classification",
-  };
-  const formatShap = new Intl.NumberFormat("en-GB", { maximumSignificantDigits: 4 });
-  const shapValueLabel = (value) =>
-    value === 0 ? "0" : Math.abs(value) < 0.001 ? value.toExponential(2) : formatShap.format(value);
-  function shapFeatureLabel(name) {
-    if (SHAP_LABELS[name]) return SHAP_LABELS[name];
-    return name
-      .replace(/_observed_present_lag1$/, " · observed presence")
-      .replace(/_observation_record_count_lag1$/, " · observation records")
-      .replaceAll("_", " ");
-  }
-  function renderShapFeature(row, maximum, global) {
-    let direction = "";
-    if (!global) {
-      direction = "shap-neutral";
-      if (row.value > 0) direction = "shap-positive";
-      if (row.value < 0) direction = "shap-negative";
-    }
-    const value = shapValueLabel(global ? row.absolute_value : row.value);
-    const sign = !global && row.value > 0 ? "+" : "";
-    return `<li class="${direction}">
-   <div class="shap-row">
-     <span title="${escapeHTML(row.feature)}">${escapeHTML(shapFeatureLabel(row.feature))}</span>
-     <strong>${sign}${value}</strong>
-   </div>
-   <span class="shap-track" aria-hidden="true">
-     <span style="width:${(100 * row.absolute_value) / maximum}%"></span>
-   </span>
- </li>`;
   }
 
   function renderShap(output) {

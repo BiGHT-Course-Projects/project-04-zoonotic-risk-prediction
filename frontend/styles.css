@@ -41,6 +41,12 @@
   --case-stroke: #354758;
 }
 
+/* Prediction numbers share the map's readable rank colours. */
+#preview-cases[data-case-level],
+#forecast-result-cases[data-case-level] {
+  color: var(--case-rank);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -303,4 +309,11 @@ select option {
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+.manual-shap h3 {
+  margin: 0 0 14px;
+  color: #d8edf7;
+  font-size: 13px;
+  font-weight: 500;
 }

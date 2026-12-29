@@ -176,6 +176,41 @@ def predict_cases(model, matrix, weighted, target, horizon=1):
     }
 
 
+def prediction_explanations(model, matrix, names, predictions):
+    """Return validated top contributions for each raw prediction, when available."""
+    try:
+        import xgboost as xgb
+
+        booster = model.get_booster()
+        best = booster.attr("best_iteration")
+        values = np.asarray(
+            booster.predict(
+                xgb.DMatrix(matrix),
+                pred_contribs=True,
+                iteration_range=(0, int(best) + 1) if best is not None else (0, 0),
+            )
+        )
+        if (
+            values.shape != (len(matrix), len(names) + 1)
+            or not np.isfinite(values).all()
+        ):
+            return [None] * len(matrix)
+        result = []
+        for row, prediction in zip(values, predictions, strict=True):
+            if not np.isclose(row.sum(), prediction, rtol=1e-5, atol=1e-4):
+                result.append(None)
+                continue
+            ranked = sorted(
+                zip(names, row[:-1], strict=True), key=lambda item: -abs(item[1])
+            )[:5]
+            result.append(
+                [{"feature": name, "value": float(value)} for name, value in ranked]
+            )
+        return result
+    except (AttributeError, TypeError, ValueError, xgb.core.XGBoostError):
+        return [None] * len(matrix)
+
+
 def point_run(horizon, run_directory=None):
     """Resolve a saved point model and reject mismatched forecast horizons."""
     run = Path(run_directory) if run_directory is not None else configured_run(horizon)
@@ -200,4 +235,8 @@ def predict_location(payload, run_directory=None):
         "origin_month": observation.month,
     }
     matrix = prepare_features(payload.get("features"), names, calendar)
-    return predict_cases(model, matrix, weighted, target, horizon)
+    result = predict_cases(model, matrix, weighted, target, horizon)
+    result["shap_top5"] = prediction_explanations(
+        model, matrix, names, [result["raw_prediction"]]
+    )[0]
+    return result

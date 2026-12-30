@@ -67,8 +67,10 @@ extension replaces generated forecasts without duplicating them. Run it after
 
 Required columns: `nuts_id`, `year`. A `month` column enables monthly periods.
 Monthly outputs default to their latest available month, in prediction mode.
-Only one month's rows are sent to the browser at a time; the calendar loads other
-months on demand. Separate **Year** and **Month** menus select the period; the
+The local server sends one month's rows at a time; the calendar loads other
+months on demand. The GitHub Pages version downloads and caches snapshots by
+year and horizon, then selects the requested month in the browser. Separate
+**Year** and **Month** menus select the period; the
 month menu includes only available months for the selected year. The mode button
 switches between predictions and observed cases. Optional columns:
 
@@ -165,9 +167,10 @@ model label, mode, and period controls belong to the Europe map view.
 Both manual pages are independent of the selected training run.
 The Tutorial page plays the three-step walkthrough from `assets/tutorial.mp4`
 in a responsive 16:9 native video player, with playback, seeking, volume, and
-fullscreen controls. The MP4 contains H.264 video and AAC audio and works as a
-static asset, including on GitHub Pages. It loads on demand and pauses when users
-switch pages. Replace the MP4 and `assets/tutorial-poster.jpg` to update the video.
+fullscreen controls. The MP4 contains H.264 video and AAC audio. It loads on
+demand and pauses when users switch pages. Replace the MP4 and
+`assets/tutorial-poster.jpg` to update the video. The map-only GitHub Pages build
+does not include the tutorial.
 
 ## Other location prediction
 
@@ -332,14 +335,15 @@ labels and bars.
 Observed counts are normalized from the API's `target` field to `observed` in UI state.
 
 Both maps support keyboard selection: focus a map, use the arrow keys to move
-between areas, then press Enter or Space. The main map also supports searching
-by region name or NUTS code. The compressed map assets require browser support
+between areas, then press Enter or Space. The Europe map also supports searching
+by region name or NUTS code, touch dragging, and two-finger pinch zoom.
+The compressed map assets require browser support
 for the standard `DecompressionStream` API; without it, the map cannot load.
 
 `assets/map-data.json.gz` contains only region IDs, labels and country names.
-Detailed geometry comes from the NUTS GeoJSON and is projected in the browser;
-there are no duplicate precomputed paths or mock prediction CSVs. Regenerate the
-label asset from the shared NUTS reference with:
+The full local website projects the detailed NUTS GeoJSON in the browser. The
+Pages version uses separate simplified boundaries, with precomputed paths for
+phones. Regenerate the label asset from the shared NUTS reference with:
 
 ```bash
 uv run python frontend/tools/prepare_map.py
@@ -376,8 +380,8 @@ run `python scripts/pages.py build /tmp/wnv-pages` and serve that directory with
 
 The Pages map uses simplified NUTS boundaries to reduce loading and drawing time,
 with a lighter version for phones. Shared edges are simplified together; all
-regions and island components are retained. Phone paths are projected in advance
-to reduce downloads and browser work. To regenerate these assets, run
+regions and island components are retained, though the shapes are approximate.
+Phone paths are projected in advance to reduce downloads and browser work. To regenerate these assets, run
 `./.venv/bin/python scripts/pages.py boundaries`.
 The full local website continues to use the detailed boundaries.
 

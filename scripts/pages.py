@@ -129,7 +129,18 @@ def build(destination):
     html = index.read_text()
     html = html.replace(
         "</head>",
-        '<meta name="map-snapshot" content="true"><style>.workspace-nav{display:none}</style></head>',
+        '<meta name="map-snapshot" content="true"><style>'
+        ".workspace-nav{display:none}"
+        ".pages-project-link{text-align:center;margin:18px 12px 24px;color:#a3bdca;font-size:13px;line-height:1.5}"
+        ".pages-project-link a{color:#80d9f5;text-decoration:underline;text-underline-offset:2px}"
+        "</style></head>",
+    )
+    html = html.replace(
+        "</main>",
+        '<footer class="pages-project-link">For more details about our project and '
+        "to run the model yourself, visit our "
+        '<a href="https://github.com/BiGHT-Course-Projects/project-04-zoonotic-risk-prediction">'
+        "GitHub repository</a>.</footer></main>",
     )
     for script in (
         "shared/navigation.js",

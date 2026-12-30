@@ -624,3 +624,36 @@ def test_pages_boundaries_simplify_shared_edges_without_gaps(tmp_path, monkeypat
         assert sum(shapely.get_num_coordinates(item) for item in simplified) < sum(
             shapely.get_num_coordinates(shape(item["geometry"])) for item in features
         )
+
+
+def test_pages_build_adds_project_link_only_to_static_site(tmp_path, monkeypatch):
+    pages_spec = importlib.util.spec_from_file_location(
+        "pages", Path(__file__).resolve().parents[1] / "scripts" / "pages.py"
+    )
+    assert pages_spec and pages_spec.loader
+    pages = importlib.util.module_from_spec(pages_spec)
+    pages_spec.loader.exec_module(pages)
+    frontend = tmp_path / "frontend"
+    assets = frontend / "assets/pages"
+    assets.mkdir(parents=True)
+    for name in (
+        "runs.json.gz",
+        "boundaries.json.gz",
+        "boundaries-mobile-paths.json.gz",
+    ):
+        (assets / name).touch()
+    original = "<html><head></head><body><main><p>Map</p></main></body></html>"
+    (frontend / "index.html").write_text(original)
+    monkeypatch.setattr(pages, "FRONTEND", frontend)
+    monkeypatch.setattr(pages, "DATA", assets)
+    output = tmp_path / "site"
+    pages.build(output)
+    html = (output / "index.html").read_text()
+    assert 'class="pages-project-link"' in html
+    assert (
+        'href="https://github.com/BiGHT-Course-Projects/project-04-zoonotic-risk-prediction"'
+        in html
+    )
+    assert "to run the model yourself" in html
+    assert html.index('class="pages-project-link"') < html.index("</main>")
+    assert (frontend / "index.html").read_text() == original

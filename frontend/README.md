@@ -351,3 +351,17 @@ keyboard navigation, timeout recovery, draft validation, and forms working witho
 fixture responses and a temporary static server on port 4185, so no real datasets
 or saved models are required. GitHub Actions runs these checks separately from
 the Python pipeline tests.
+
+### GitHub Pages map
+
+The Pages build publishes the Europe map only, using saved snapshots; it does not
+run predictions or support the other views. To refresh its data on a machine with
+the configured runs and NUTS boundaries, run `./.venv/bin/python scripts/pages.py export` from the repository root and commit `frontend/assets/pages/`. To preview,
+run `python scripts/pages.py build /tmp/wnv-pages` and serve that directory with
+`python -m http.server --directory /tmp/wnv-pages 8000`.
+
+After committing and pushing these files, select **GitHub Actions** as the Pages
+source in the repository settings. The Pages workflow runs on pushes to `main`
+(or can be started manually). The snapshots include derived data; review
+`data/DATASET_LICENSE.md` and `data/data-provenance.md` before publishing, including
+the non-commercial restrictions and attribution requirements of the GBIF data.

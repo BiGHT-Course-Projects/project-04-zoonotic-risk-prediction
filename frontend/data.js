@@ -51,8 +51,12 @@ function loadMapData(path, collection) {
 }
 
 export const loadMapMetadata = () => loadMapData("assets/map-data.json.gz", "regions");
+const staticMap = Boolean(document.querySelector('meta[name="map-snapshot"]'));
 export const loadMapBoundaries = () =>
-  loadMapData("assets/NUTS_RG_01M_2021_4326_LEVL_3.geojson", "features");
+  loadMapData(
+    staticMap ? "assets/pages/boundaries.json.gz" : "assets/NUTS_RG_01M_2021_4326_LEVL_3.geojson",
+    "features",
+  );
 export const loadCountryBoundaries = () =>
   loadMapData("assets/country-boundaries-01m.geojson.gz", "features");
 
@@ -85,6 +89,23 @@ export async function readApiJSON(response, fallbackMessage) {
  * @throws {Error} On HTTP, timeout, network or JSON decoding errors.
  */
 export async function fetchTrainingJSON(path) {
+  if (staticMap) {
+    const manifest = await loadMapData("assets/pages/runs.json.gz", "runs");
+    if (path === "/api/runs") return manifest;
+    const params = new URL(path, location.href).searchParams;
+    const id = params.get("id");
+    if (!Object.hasOwn(manifest.defaults, id)) throw new Error("Unknown saved run");
+    const year = Number(params.get("year") || manifest.defaults[id].year);
+    const month = Number(
+      params.get("month") || (params.has("year") ? 0 : manifest.defaults[id].month),
+    );
+    const data = await loadMapData(`assets/pages/${id}/${year}.json.gz`, "rows");
+    return {
+      ...data,
+      rows: month ? data.rows.filter((row) => row.month === month) : data.rows,
+      period: { year, month: month || null },
+    };
+  }
   return withTimeout(async (signal) => {
     const response = await fetch(path, { cache: "no-store", signal });
     return readApiJSON(

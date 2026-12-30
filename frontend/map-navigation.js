@@ -55,6 +55,10 @@ export function createMapNavigation({ mapSvg, mapState, onSelect, tooltipContent
   function applyMapView() {
     const { x, y, w, h } = mapState.view;
     mapSvg.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
+    mapSvg.style.setProperty(
+      "--highlight-scale",
+      Math.min(1, Math.max(0.35, INITIAL_VIEW.w / w / 3)),
+    );
   }
 
   function mapPoint(event, inverse = mapSvg.getScreenCTM()?.inverse()) {

@@ -1,9 +1,9 @@
-import { $, escapeHTML, renderIcons } from "./ui.js";
+import { $, escapeHTML, makeSVG, renderIcons } from "./ui.js";
 import { fetchTrainingJSON, loadTrainingRun } from "./data.js";
 import { MapScale } from "./map-scale.js";
 import { INITIAL_VIEW } from "./map-config.js";
 import { createRegionPanel } from "./region-panel.js";
-import { createMapNavigation } from "./map-navigation.js";
+import { createMapNavigation } from "./map-navigation.js?v=highlight-03";
 import { setupRegionSearch } from "./region-search.js";
 import { loadRegions } from "./map-loader.js";
 
@@ -40,6 +40,17 @@ const isPrediction = () => state.mode === "prediction";
 const metricValue = (region) => (isPrediction() ? region.output?.predicted_cases : region.observed);
 let horizonRuns = [];
 const mapSvg = $("#raw-boundary-map");
+const selectionOutline = makeSVG("path", { class: "selection-outline", "aria-hidden": "true" });
+const hoverOutline = makeSVG("path", { class: "hover-outline", "aria-hidden": "true" });
+mapSvg.addEventListener("pointerover", (event) => {
+  const region = event.target.closest("[data-raw-region]");
+  if (!region) return;
+  hoverOutline.setAttribute("d", region.getAttribute("d"));
+  mapSvg.append(hoverOutline);
+});
+mapSvg.addEventListener("pointerout", (event) => {
+  if (event.target.closest("[data-raw-region]")) hoverOutline.remove();
+});
 const mapState = { regions: [], selected: null, manualSelection: false, view: { ...INITIAL_VIEW } };
 
 const { renderRegionPanel, renderTooltipInterval } = createRegionPanel({
@@ -146,6 +157,13 @@ function updateRegionSelection() {
     region.element.setAttribute("aria-pressed", String(selected));
     region.element.setAttribute("tabindex", selected ? "0" : "-1");
   });
+  if (mapState.selected) {
+    selectionOutline.setAttribute("d", mapState.selected.element.getAttribute("d"));
+    mapSvg.append(selectionOutline);
+    if (hoverOutline.isConnected) mapSvg.append(hoverOutline);
+  } else {
+    selectionOutline.remove();
+  }
 }
 
 function refreshMap() {

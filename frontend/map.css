@@ -62,15 +62,29 @@
 .raw-boundary:focus-visible {
   fill: #4eb6da;
   stroke: #a6e8ff;
-  stroke-width: 1;
+  stroke-width: calc(1px * var(--highlight-scale, 1));
   stroke-opacity: 1;
 }
 
 .raw-boundary.selected {
   stroke: #d3f4ff;
-  stroke-width: 1.7;
+  stroke-width: calc(1.7px * var(--highlight-scale, 1));
   stroke-opacity: 1;
-  filter: drop-shadow(0 0 4px #40bfff88);
+}
+
+.selection-outline,
+.hover-outline {
+  fill: none;
+  stroke: #d3f4ff;
+  stroke-width: calc(1.7px * var(--highlight-scale, 1));
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+  filter: drop-shadow(0 0 calc(4px * var(--highlight-scale, 1)) #40bfff88);
+}
+
+.hover-outline {
+  stroke: #a6e8ff;
+  stroke-width: calc(1px * var(--highlight-scale, 1));
 }
 
 .map-control {
@@ -311,7 +325,7 @@
 .raw-boundary:focus-visible {
   outline: none;
   stroke: #b9eeff;
-  stroke-width: 1.7;
+  stroke-width: calc(1.7px * var(--highlight-scale, 1));
   stroke-opacity: 1;
 }
 

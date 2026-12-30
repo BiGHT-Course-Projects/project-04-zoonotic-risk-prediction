@@ -20,6 +20,9 @@ def _config(tmp_path: Path, *, missing_class: bool = False):
         {
             "nuts_id": [f"AA{i:03d}" for i in range(12)],
             "year": [2023] * 4 + [2024] * 4 + [2025] * 4,
+            "month": [2] * 12,
+            "origin_year": [2023] * 4 + [2024] * 4 + [2025] * 4,
+            "origin_month": [1] * 12,
             "target": counts + [0, 2, 6, 12] * 2,
             "feature": [0.0, 2.0, 6.0, 12.0] * 3,
         }

@@ -1,0 +1,19 @@
+defaults:
+  - data: monthly
+  - split: temporal
+  - model: xgboost
+  - training: default
+  - tuning: xgboost
+  - optional experiment: null
+  - _self_
+
+# Keep the weighted-regression baseline during the search.
+training:
+  weighting:
+    enabled: true
+
+output_dir: ${hydra:runtime.output_dir}
+
+hydra:
+  run:
+    dir: outputs/tuning/${now:%Y-%m-%d}/${now:%H-%M-%S}

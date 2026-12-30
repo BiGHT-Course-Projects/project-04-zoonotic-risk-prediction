@@ -789,6 +789,62 @@ test("dragging either map pans it without changing its zoom", async ({ page }) =
   }
 });
 
+test("two-finger pinch zooms the Europe map without selecting a region", async ({ page }) => {
+  await expect(page.locator("#startup-screen")).toBeHidden();
+  const map = page.locator("#raw-boundary-map");
+  await map.scrollIntoViewIfNeeded();
+  const box = await map.boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const point = (id, x, y) => ({ id, x, y });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  const before = (await map.getAttribute("viewBox")).split(" ").map(Number);
+  const selected = await page.locator(".raw-boundary.selected").getAttribute("data-raw-region");
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [point(1, x - 30, y)],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [point(1, x - 30, y), point(2, x + 30, y)],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [point(1, x - 65, y), point(2, x + 65, y)],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [point(1, x - 65, y)],
+  });
+  const zoomed = (await map.getAttribute("viewBox")).split(" ").map(Number);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [point(2, x + 95, y)],
+  });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  const panned = (await map.getAttribute("viewBox")).split(" ").map(Number);
+  expect(zoomed[2]).toBeLessThan(before[2]);
+  expect(panned[0]).not.toBeCloseTo(zoomed[0]);
+  expect(panned[2]).toBeCloseTo(zoomed[2]);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [point(3, x - 65, y)],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [point(3, x - 65, y), point(4, x + 65, y)],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [point(3, x - 30, y), point(4, x + 30, y)],
+  });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  const zoomedOut = (await map.getAttribute("viewBox")).split(" ").map(Number);
+  expect(zoomedOut[2]).toBeGreaterThan(panned[2]);
+  await expect(page.locator(".raw-boundary.selected")).toHaveAttribute("data-raw-region", selected);
+});
+
 test("unsupported compressed map data produces a helpful message", async ({ page }) => {
   const { gzipSync } = require("zlib");
   await expect(page.locator("#startup-screen")).toBeHidden();

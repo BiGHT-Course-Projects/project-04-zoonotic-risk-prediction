@@ -1,11 +1,11 @@
 import { $, escapeHTML, makeSVG, renderIcons } from "../shared/ui.js";
-import { fetchTrainingJSON, loadTrainingRun } from "../shared/data.js";
+import { fetchTrainingJSON, loadTrainingRun } from "../shared/data.js?v=mobile-04";
 import { MapScale } from "./map-scale.js";
 import { INITIAL_VIEW } from "./map-config.js";
 import { createRegionPanel } from "./region-panel.js";
-import { createMapNavigation } from "./map-navigation.js?v=highlight-03";
+import { createMapNavigation } from "./map-navigation.js?v=mobile-04";
 import { setupRegionSearch } from "./region-search.js";
-import { loadRegions } from "./map-loader.js";
+import { loadRegions } from "./map-loader.js?v=mobile-04";
 
 renderIcons();
 // Application state
@@ -43,6 +43,7 @@ const mapSvg = $("#raw-boundary-map");
 const selectionOutline = makeSVG("path", { class: "selection-outline", "aria-hidden": "true" });
 const hoverOutline = makeSVG("path", { class: "hover-outline", "aria-hidden": "true" });
 mapSvg.addEventListener("pointerover", (event) => {
+  if (event.pointerType === "touch") return;
   const region = event.target.closest("[data-raw-region]");
   if (!region) return;
   hoverOutline.setAttribute("d", region.getAttribute("d"));

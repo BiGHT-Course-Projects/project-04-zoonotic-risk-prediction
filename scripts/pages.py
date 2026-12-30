@@ -28,21 +28,25 @@ def export_boundaries():
     original = [shape(feature["geometry"]) for feature in features]
     if not shapely.coverage_is_valid(original):
         raise ValueError("NUTS boundaries are not a valid coverage")
-    simplified = shapely.coverage_simplify(original, 0.005)
-    if not shapely.coverage_is_valid(simplified) or any(
-        new.is_empty
-        or (old.is_valid and not new.is_valid)
-        or shapely.get_num_geometries(old) != shapely.get_num_geometries(new)
-        for old, new in zip(original, simplified, strict=True)
+    for filename, tolerance in (
+        ("boundaries.json.gz", 0.005),
+        ("boundaries-mobile.json.gz", 0.01),
     ):
-        raise ValueError("Simplification produced invalid boundaries")
-    for feature, geometry in zip(features, simplified, strict=True):
-        feature["geometry"] = mapping(geometry)
-        feature["properties"] = {
-            key: feature["properties"].get(key)
-            for key in ("NUTS_ID", "NUTS_NAME", "CNTR_CODE")
-        }
-    save(DATA / "boundaries.json.gz", data)
+        simplified = shapely.coverage_simplify(original, tolerance)
+        if not shapely.coverage_is_valid(simplified) or any(
+            new.is_empty
+            or (old.is_valid and not new.is_valid)
+            or shapely.get_num_geometries(old) != shapely.get_num_geometries(new)
+            for old, new in zip(original, simplified, strict=True)
+        ):
+            raise ValueError("Simplification produced invalid boundaries")
+        for feature, geometry in zip(features, simplified, strict=True):
+            feature["geometry"] = mapping(geometry)
+            feature["properties"] = {
+                key: feature["properties"].get(key)
+                for key in ("NUTS_ID", "NUTS_NAME", "CNTR_CODE")
+            }
+        save(DATA / filename, data)
 
 
 def export():
@@ -71,6 +75,7 @@ def build(destination):
     if (
         not (DATA / "runs.json.gz").is_file()
         or not (DATA / "boundaries.json.gz").is_file()
+        or not (DATA / "boundaries-mobile.json.gz").is_file()
     ):
         raise SystemExit("Map snapshots are missing; run pages.py export first")
     shutil.copytree(

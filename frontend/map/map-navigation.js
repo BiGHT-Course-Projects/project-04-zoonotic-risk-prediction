@@ -51,6 +51,9 @@ export function setupMapKeyboard({ map, getAreas, getSelectedId, selector, attri
 
 export function createMapNavigation({ mapSvg, mapState, onSelect, tooltipContent }) {
   let mapPointer = null;
+  let pinch = null;
+  let pendingFrame = null;
+  const pointers = new Map();
   // Map navigation
   function applyMapView() {
     const { x, y, w, h } = mapState.view;
@@ -64,6 +67,27 @@ export function createMapNavigation({ mapSvg, mapState, onSelect, tooltipContent
   function mapPoint(event, inverse = mapSvg.getScreenCTM()?.inverse()) {
     return inverse ? svgPoint(event, inverse) : { x: 0, y: 0 };
   }
+
+  function scheduleMapView() {
+    if (pendingFrame !== null) return;
+    pendingFrame = requestAnimationFrame(() => {
+      pendingFrame = null;
+      applyMapView();
+    });
+  }
+
+  function finishMapView() {
+    if (pendingFrame === null) return;
+    cancelAnimationFrame(pendingFrame);
+    pendingFrame = null;
+    applyMapView();
+  }
+
+  const midpoint = (a, b) => ({
+    clientX: (a.clientX + b.clientX) / 2,
+    clientY: (a.clientY + b.clientY) / 2,
+  });
+  const distance = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 
   function zoomMap(factor, point) {
     stopCenterAnimation();
@@ -138,9 +162,26 @@ export function createMapNavigation({ mapSvg, mapState, onSelect, tooltipContent
   // Pointer controls: click to select, drag to pan, scroll to zoom
   mapSvg.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
+    if (pointers.size >= 2) return;
     stopCenterAnimation();
+    finishMapView();
+    pointers.set(event.pointerId, { clientX: event.clientX, clientY: event.clientY });
     const inverse = mapSvg.getScreenCTM().inverse();
+    if (pointers.size === 2) {
+      const [first, second] = pointers.values();
+      pinch = {
+        view: { ...mapState.view },
+        inverse,
+        center: mapPoint(midpoint(first, second), inverse),
+        distance: distance(first, second),
+      };
+      if (mapPointer) mapPointer.moved = true;
+      mapSvg.classList.add("dragging");
+      mapSvg.setPointerCapture(event.pointerId);
+      return;
+    }
     mapPointer = {
+      id: event.pointerId,
       start: mapPoint(event, inverse),
       view: { ...mapState.view },
       inverse,
@@ -150,7 +191,33 @@ export function createMapNavigation({ mapSvg, mapState, onSelect, tooltipContent
     mapSvg.setPointerCapture(event.pointerId);
   });
   mapSvg.addEventListener("pointermove", (event) => {
+    if (pinch && !pointers.has(event.pointerId)) return;
+    if (pointers.has(event.pointerId)) {
+      pointers.set(event.pointerId, { clientX: event.clientX, clientY: event.clientY });
+    }
+    if (pinch && pointers.size >= 2) {
+      const [first, second] = pointers.values();
+      const currentDistance = distance(first, second);
+      if (currentDistance > 0 && pinch.distance > 0) {
+        const currentCenter = mapPoint(midpoint(first, second), pinch.inverse);
+        const view = zoomView(
+          pinch.view,
+          pinch.distance / currentDistance,
+          MIN_VIEW_WIDTH,
+          MAX_VIEW_WIDTH,
+          pinch.center,
+        );
+        const ratio = view.w / pinch.view.w;
+        view.x -= (currentCenter.x - pinch.center.x) * ratio;
+        view.y -= (currentCenter.y - pinch.center.y) * ratio;
+        mapState.view = view;
+        scheduleMapView();
+      }
+      $("#raw-map-tooltip").hidden = true;
+      return;
+    }
     if (mapPointer) {
+      if (event.pointerId !== mapPointer.id) return;
       const current = mapPoint(event, mapPointer.inverse);
       const dx = current.x - mapPointer.start.x;
       const dy = current.y - mapPointer.start.y;
@@ -160,7 +227,7 @@ export function createMapNavigation({ mapSvg, mapState, onSelect, tooltipContent
         mapState.view.x = mapPointer.view.x - dx;
         mapState.view.y = mapPointer.view.y - dy;
         mapSvg.classList.add("dragging");
-        applyMapView();
+        scheduleMapView();
       }
       $("#raw-map-tooltip").hidden = true;
       return;
@@ -190,16 +257,39 @@ export function createMapNavigation({ mapSvg, mapState, onSelect, tooltipContent
     tooltip.style.left = `${Math.max(TOOLTIP_MARGIN_PX, Math.min(bounds.width - width - TOOLTIP_MARGIN_PX, left))}px`;
     tooltip.style.top = `${Math.max(TOOLTIP_MARGIN_PX, Math.min(bounds.height - height - TOOLTIP_MARGIN_PX, top))}px`;
   });
-  mapSvg.addEventListener("pointerup", (event) => {
-    if (mapPointer && !mapPointer.moved && mapPointer.region) onSelect(mapPointer.region);
-    mapPointer = null;
-    mapSvg.classList.remove("dragging");
+  function endPointer(event, cancelled = false) {
+    if (!pointers.has(event.pointerId)) return;
+    finishMapView();
+    const wasPinching = Boolean(pinch);
+    pointers.delete(event.pointerId);
+    if (
+      !cancelled &&
+      !wasPinching &&
+      mapPointer?.id === event.pointerId &&
+      !mapPointer.moved &&
+      mapPointer.region
+    )
+      onSelect(mapPointer.region);
+    pinch = null;
+    if (pointers.size === 1 && wasPinching) {
+      const [id, point] = pointers.entries().next().value;
+      const inverse = mapSvg.getScreenCTM().inverse();
+      mapPointer = {
+        id,
+        start: mapPoint(point, inverse),
+        view: { ...mapState.view },
+        inverse,
+        moved: true,
+        region: null,
+      };
+    } else if (!pointers.size) {
+      mapPointer = null;
+      mapSvg.classList.remove("dragging");
+    }
     if (mapSvg.hasPointerCapture(event.pointerId)) mapSvg.releasePointerCapture(event.pointerId);
-  });
-  mapSvg.addEventListener("pointercancel", () => {
-    mapPointer = null;
-    mapSvg.classList.remove("dragging");
-  });
+  }
+  mapSvg.addEventListener("pointerup", (event) => endPointer(event));
+  mapSvg.addEventListener("pointercancel", (event) => endPointer(event, true));
   mapSvg.addEventListener("pointerleave", () => {
     $("#raw-map-tooltip").hidden = true;
   });

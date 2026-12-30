@@ -1,4 +1,4 @@
-import { loadMapMetadata, loadMapBoundaries } from "../shared/data.js";
+import { loadMapMetadata, loadMapBoundaries } from "../shared/data.js?v=mobile-04";
 import { MapGeometry } from "./map-geometry.js";
 import { makeSVG } from "../shared/ui.js";
 import { GEOMETRY_BATCH_SIZE, DRAW_PROGRESS_START, DRAW_PROGRESS_RANGE } from "./map-config.js";

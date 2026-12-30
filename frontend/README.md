@@ -374,9 +374,10 @@ the configured runs and NUTS boundaries, run `./.venv/bin/python scripts/pages.p
 run `python scripts/pages.py build /tmp/wnv-pages` and serve that directory with
 `python -m http.server --directory /tmp/wnv-pages 8000`.
 
-The Pages map uses simplified NUTS boundaries to reduce phone loading and drawing
-time. Shared edges are simplified together; all regions and island components are
-retained. To regenerate only this asset, run `./.venv/bin/python scripts/pages.py boundaries`.
+The Pages map uses simplified NUTS boundaries to reduce loading and drawing time,
+with a lighter version for phones. Shared edges are simplified together; all
+regions and island components are retained. To regenerate these assets, run
+`./.venv/bin/python scripts/pages.py boundaries`.
 The full local website continues to use the detailed boundaries.
 
 After committing and pushing these files, select **GitHub Actions** as the Pages

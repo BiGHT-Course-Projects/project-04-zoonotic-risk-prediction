@@ -52,9 +52,13 @@ function loadMapData(path, collection) {
 
 export const loadMapMetadata = () => loadMapData("assets/map-data.json.gz", "regions");
 const staticMap = Boolean(document.querySelector('meta[name="map-snapshot"]'));
+const phoneMap =
+  staticMap && navigator.maxTouchPoints > 0 && Math.min(innerWidth, innerHeight) <= 600;
 export const loadMapBoundaries = () =>
   loadMapData(
-    staticMap ? "assets/pages/boundaries.json.gz" : "assets/NUTS_RG_01M_2021_4326_LEVL_3.geojson",
+    staticMap
+      ? `assets/pages/${phoneMap ? "boundaries-mobile" : "boundaries"}.json.gz`
+      : "assets/NUTS_RG_01M_2021_4326_LEVL_3.geojson",
     "features",
   );
 export const loadCountryBoundaries = () =>

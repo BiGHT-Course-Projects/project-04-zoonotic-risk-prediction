@@ -45,6 +45,10 @@
   cursor: grabbing;
 }
 
+#raw-boundary-map.dragging :is(.selection-outline, .hover-outline) {
+  filter: none;
+}
+
 .raw-boundary {
   fill: #123749;
   stroke: #54758d;

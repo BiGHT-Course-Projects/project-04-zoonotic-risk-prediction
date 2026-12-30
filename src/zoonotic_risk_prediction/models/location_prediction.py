@@ -9,8 +9,12 @@ from pathlib import Path
 import joblib
 import numpy as np
 from omegaconf import OmegaConf
+from xgboost.core import XGBoostError
 
-from zoonotic_risk_prediction.modeling.postprocessing import clip_point_predictions
+from zoonotic_risk_prediction.modeling.postprocessing import (
+    clip_point_predictions,
+    order_interval_bounds,
+)
 from zoonotic_risk_prediction.modeling.training import predict_regressor
 from zoonotic_risk_prediction.models.ui_runs import configured_run, run_horizon
 
@@ -176,6 +180,66 @@ def predict_cases(model, matrix, weighted, target, horizon=1):
     }
 
 
+@lru_cache(maxsize=6)
+def load_interval_model(point_directory, horizon):
+    """Load only the quantile model explicitly paired with this point run."""
+    point = configured_run(horizon)
+    quantile = configured_run(horizon, "quantile")
+    if (
+        point is None
+        or quantile is None
+        or point.resolve() != Path(point_directory).resolve()
+    ):
+        return None
+    try:
+        point_config = OmegaConf.load(point / ".hydra/config.yaml")
+        config = OmegaConf.load(quantile / ".hydra/config.yaml")
+        if (
+            OmegaConf.select(config, "model.objective") != "reg:quantileerror"
+            or list(OmegaConf.select(config, "model.quantile_alpha"))
+            != [0.05, 0.5, 0.95]
+            or OmegaConf.select(config, "training.weighting.enabled")
+            != OmegaConf.select(point_config, "training.weighting.enabled")
+            or OmegaConf.select(config, "data")
+            != OmegaConf.select(point_config, "data")
+            or OmegaConf.select(config, "split")
+            != OmegaConf.select(point_config, "split")
+        ):
+            return None
+        names = json.loads((quantile / "feature_names.json").read_text())
+        model = joblib.load(quantile / "model.joblib")
+        if len(names) != len(set(names)) or model.n_features_in_ != len(names):
+            return None
+        return model, names
+    except (OSError, EOFError, ValueError, TypeError, AttributeError, XGBoostError):
+        return None
+
+
+def prediction_intervals(run, horizon, matrix, names):
+    """Calculate independent 5th–95th percentile bounds for each region."""
+    unavailable = [None] * len(matrix)
+    try:
+        paired = load_interval_model(str(Path(run).resolve()), horizon)
+        if paired is None:
+            return unavailable
+        model, quantile_names = paired
+        if len(names) != len(quantile_names) or set(names) != set(quantile_names):
+            return unavailable
+        indices = [names.index(name) for name in quantile_names]
+        values = predict_regressor(model, matrix[:, indices], outputs=3)
+        lower, upper = order_interval_bounds(values[:, 0], values[:, 2])
+        return [
+            {"lower": float(low), "upper": float(high)}
+            if np.isfinite(raw_low) and np.isfinite(raw_high)
+            else None
+            for low, high, raw_low, raw_high in zip(
+                lower, upper, values[:, 0], values[:, 2], strict=True
+            )
+        ]
+    except (OSError, ValueError, TypeError, AttributeError, XGBoostError):
+        return unavailable
+
+
 def prediction_explanations(model, matrix, names, predictions):
     """Return validated top contributions for each raw prediction, when available."""
     import xgboost as xgb
@@ -236,6 +300,7 @@ def predict_location(payload, run_directory=None):
     }
     matrix = prepare_features(payload.get("features"), names, calendar)
     result = predict_cases(model, matrix, weighted, target, horizon)
+    result["prediction_interval"] = prediction_intervals(run, horizon, matrix, names)[0]
     result["shap_top5"] = prediction_explanations(
         model, matrix, names, [result["raw_prediction"]]
     )[0]

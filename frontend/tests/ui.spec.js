@@ -312,6 +312,7 @@ test("one missing field blocks a preview and editing clears the result", async (
   await page.locator("#feature-sp").fill("1013");
   await page.getByRole("button", { name: "Predict cases", exact: true }).click();
   await expect(page.locator("#preview-cases")).toHaveText("6.5");
+  await expect(page.locator("#preview-interval strong")).toHaveText("1–9 cases");
   await expect(page.locator("#preview-status")).toHaveText("Prediction calculated: 6.5 cases.");
   await expect(page.locator("#preview-cases")).toHaveAttribute("data-case-level", "some");
   await expect(page.locator("#preview-cases-note")).toContainText("Weighted XGBoost");

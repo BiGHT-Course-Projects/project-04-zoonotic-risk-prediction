@@ -1,4 +1,4 @@
-import { renderPredictionShap } from "../shared/ui.js";
+import { renderPredictionInterval, renderPredictionShap } from "../shared/ui.js";
 import { readApiJSON } from "../shared/data.js";
 import { ForecastPeriods } from "../forecast/forecast-periods.js";
 import { MapScale } from "../map/map-scale.js";
@@ -254,6 +254,7 @@ import { MapScale } from "../map/map-scale.js";
     submit.setAttribute("aria-busy", "false");
     result.classList.remove("has-preview");
     byId("preview-shap").hidden = true;
+    byId("preview-interval").hidden = true;
     byId("preview-cases").textContent = "—";
     delete byId("preview-cases").dataset.caseLevel;
     byId("preview-cases-note").textContent = "Your model estimate will appear here.";
@@ -312,6 +313,7 @@ import { MapScale } from "../map/map-scale.js";
       byId("preview-cases").dataset.caseLevel = MapScale.caseLevel(data.predicted_cases);
       byId("preview-cases-note").textContent =
         `${data.weighted ? "Weighted XGBoost" : "XGBoost"} · saved model${data.clipped_to_zero ? " · negative estimate shown as zero" : ""}`;
+      renderPredictionInterval(byId("preview-interval"), data.prediction_interval);
       renderPredictionShap(byId("preview-shap"), data.shap_top5);
       byId("preview-status").textContent =
         `Prediction calculated: ${byId("preview-cases").textContent} cases.`;

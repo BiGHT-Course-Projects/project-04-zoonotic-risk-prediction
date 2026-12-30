@@ -124,6 +124,7 @@ test("forecast submits the exact region, origin and case counts and displays the
     human_count_lag_12: 0,
   });
   await expect(page.locator("#forecast-result-cases")).toHaveText("6.75");
+  await expect(page.locator("#forecast-interval strong")).toHaveText("2–10 cases");
   await expect(page.locator("#forecast-result-period")).toHaveText("Latina · July 2026");
   await expect(page.locator("#forecast-result-note")).toContainText("Weighted XGBoost");
   await expect(page.locator('[data-forecast-area="ITI44"]')).toHaveAttribute(
@@ -400,6 +401,7 @@ test("country flow downloads a blank dated template and predicts from the comple
   await expect(page.locator("#forecast-result")).toBeVisible();
   await expect(page.locator("#forecast-result-label")).toHaveText("Total predicted human cases");
   await expect(page.locator("#forecast-result-cases")).toHaveText("7.25");
+  await expect(page.locator("#forecast-interval")).toBeHidden();
   await expect(page.locator("#forecast-result-cases")).toHaveAttribute("data-case-level", "zero");
   await expect(page.locator("#forecast-result-note")).toContainText("Sum of 1 regional estimates");
   await page.locator("#forecast-country-results summary").click();
@@ -413,6 +415,7 @@ test("country flow downloads a blank dated template and predicts from the comple
   );
   await page.getByRole("button", { name: "View NUTS3 regions on map" }).click();
   await expect(page.locator("#forecast-area-select")).toHaveValue("ITI44");
+  await expect(page.locator("#forecast-interval strong")).toHaveText("3–11 cases");
   await expect(page.locator("#forecast-shap .shap-row")).toContainText("Cloud cover");
   await expect(page.locator("#forecast-current-cases")).toHaveValue("12");
   await expect(page.locator("#forecast-history-cases")).toHaveValue("8");

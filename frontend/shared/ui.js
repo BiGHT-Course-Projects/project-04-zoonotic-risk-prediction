@@ -26,6 +26,29 @@ export function makeSVG(tag, attributes) {
   return element;
 }
 
+export function renderPredictionInterval(element, interval) {
+  const available =
+    Number.isFinite(interval?.lower) &&
+    Number.isFinite(interval?.upper) &&
+    interval.lower >= 0 &&
+    interval.lower <= interval.upper;
+  const format = new Intl.NumberFormat("en-GB");
+  element.hidden = false;
+  element.innerHTML = `<section class="region-interval" aria-label="Prediction interval">
+    <span>90% prediction interval</span>
+    <strong>${available ? `${format.format(interval.lower)}–${format.format(interval.upper)} cases` : "Not available"}</strong>
+    <small class="interval-source">Separate quantile model</small>
+    <details class="interval-info"><summary aria-label="About the prediction interval" title="About the prediction interval"><span aria-hidden="true">i</span></summary>
+      <div class="interval-explanation">
+        <p>The bounds are the estimated 5th and 95th percentiles for this region and month. The 90% level is a target, not a guarantee.</p>
+        <p><b>Is this a confidence interval?</b> No. This is a prediction interval for a future case count.</p>
+        <p>The bounds and point estimate come from separate models; the point estimate may fall outside the interval. Crossed bounds are reordered and negative bounds are clipped to zero.</p>
+        ${available ? "" : "<p>Matching quantile predictions are unavailable.</p>"}
+      </div>
+    </details>
+  </section>`;
+}
+
 const SHAP_LABELS = {
   month: "Forecast month",
   origin_year: "Observation year",

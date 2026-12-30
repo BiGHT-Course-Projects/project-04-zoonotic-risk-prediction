@@ -20,6 +20,7 @@ from zoonotic_risk_prediction.models.location_prediction import (
     point_run,
     predict_cases,
     prediction_explanations,
+    prediction_intervals,
     prediction_period,
 )
 
@@ -181,6 +182,9 @@ def predict_forecast(payload, run_directory=None):
     prediction = predict_cases(model, matrix, weighted, target, payload["horizon"])
     return {
         **prediction,
+        "prediction_interval": prediction_intervals(
+            run_directory, payload["horizon"], matrix, names
+        )[0],
         "shap_top5": prediction_explanations(
             model, matrix, names, [prediction["raw_prediction"]]
         )[0],
@@ -335,20 +339,23 @@ def predict_country(payload, run_directory=None):
         raise ValueError("The model did not return finite regional predictions")
     processed = clip_point_predictions(predictions)
     explanations = prediction_explanations(model, matrix, names, predictions)
+    intervals = prediction_intervals(run_directory, payload["horizon"], matrix, names)
     regions = [
         {
             **row,
             "nuts_name": country_roster(country)[row["nuts_id"]],
             "shap_top5": explanation,
+            "prediction_interval": interval,
             "raw_prediction": float(raw),
             "predicted_cases": float(value),
             "clipped_to_zero": bool(raw < 0),
         }
-        for row, raw, value, explanation in zip(
+        for row, raw, value, explanation, interval in zip(
             counts.sort("nuts_id").to_dicts(),
             predictions,
             processed,
             explanations,
+            intervals,
             strict=True,
         )
     ]

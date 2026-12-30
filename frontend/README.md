@@ -286,6 +286,12 @@ Individual region forecasts and manual location predictions show their top five
 SHAP contributions where available. These explain the raw model estimate, before
 any zero clipping, and do not establish causality. The map uses detailed NUTS
 boundaries and supports keyboard selection, panning and zooming.
+
+Manual location predictions and individual NUTS3 forecasts also show the 90%
+prediction interval when the paired quantile model and matching features are
+available. For a country upload, intervals belong to the individual regional
+predictions; no country-total interval is calculated. The bounds come from a
+separate model, so the point prediction can lie outside them.
 Country boundaries can be regenerated with:
 
 ```bash

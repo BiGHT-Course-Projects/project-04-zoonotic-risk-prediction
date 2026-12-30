@@ -206,3 +206,24 @@ def test_shap_contributions_match_predictions_and_reject_mismatch():
         prediction_explanations(model, features[:1], ["first", "second"], [999])[0]
         is None
     )
+
+
+def test_prediction_intervals_align_features_and_validate_bounds(monkeypatch, tmp_path):
+    from zoonotic_risk_prediction.models import location_prediction as location
+
+    class QuantileModel:
+        def predict(self, matrix):
+            np.testing.assert_array_equal(matrix, [[2, 1], [4, 3]])
+            return np.array([[8, 5, -2], [np.nan, 1, 3]])
+
+    monkeypatch.setattr(
+        location, "load_interval_model", lambda *_: (QuantileModel(), ["b", "a"])
+    )
+    intervals = location.prediction_intervals(
+        tmp_path, 1, np.array([[1, 2], [3, 4]]), ["a", "b"]
+    )
+    assert intervals == [{"lower": 0, "upper": 8}, None]
+    monkeypatch.setattr(location, "load_interval_model", lambda *_: None)
+    assert location.prediction_intervals(
+        tmp_path, 1, np.array([[1, 2]]), ["a", "b"]
+    ) == [None]

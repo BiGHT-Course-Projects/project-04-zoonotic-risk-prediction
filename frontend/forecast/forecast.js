@@ -1,4 +1,4 @@
-import { makeSVG, renderPredictionShap } from "../shared/ui.js";
+import { makeSVG, renderPredictionInterval, renderPredictionShap } from "../shared/ui.js";
 import {
   fetchTrainingJSON,
   readApiJSON,
@@ -208,6 +208,9 @@ import {
       byId("forecast-form-hint").textContent =
         "Prediction calculated for this area and period. Editing its inputs clears the result.";
       byId("forecast-shap").hidden = Boolean(prediction.regions);
+      byId("forecast-interval").hidden = Boolean(prediction.regions);
+      if (!prediction.regions)
+        renderPredictionInterval(byId("forecast-interval"), prediction.interval);
       if (!prediction.regions) renderPredictionShap(byId("forecast-shap"), prediction.shap);
       if (prediction.regions) {
         byId("forecast-country-results-title").textContent =
@@ -708,6 +711,7 @@ import {
         regions: result.regions,
         forecastMonth: result.forecast_month,
         shap: result.shap_top5,
+        interval: result.prediction_interval,
       };
       if (countryMode) {
         const draft = drafts.get(key);
@@ -728,6 +732,7 @@ import {
                 clipped: row.clipped_to_zero,
                 forecastMonth: result.forecast_month,
                 shap: row.shap_top5,
+                interval: row.prediction_interval,
               },
             },
           });

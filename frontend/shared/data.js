@@ -57,7 +57,7 @@ const phoneMap =
 export const loadMapBoundaries = () =>
   loadMapData(
     staticMap
-      ? `assets/pages/${phoneMap ? "boundaries-mobile" : "boundaries"}.json.gz`
+      ? `assets/pages/${phoneMap ? "boundaries-mobile-paths" : "boundaries"}.json.gz`
       : "assets/NUTS_RG_01M_2021_4326_LEVL_3.geojson",
     "features",
   );

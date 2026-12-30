@@ -1,7 +1,12 @@
-import { loadMapMetadata, loadMapBoundaries } from "../shared/data.js?v=mobile-04";
+import { loadMapMetadata, loadMapBoundaries } from "../shared/data.js?v=mobile-05";
 import { MapGeometry } from "./map-geometry.js";
 import { makeSVG } from "../shared/ui.js";
-import { GEOMETRY_BATCH_SIZE, DRAW_PROGRESS_START, DRAW_PROGRESS_RANGE } from "./map-config.js";
+import {
+  MAP_SCALE,
+  GEOMETRY_BATCH_SIZE,
+  DRAW_PROGRESS_START,
+  DRAW_PROGRESS_RANGE,
+} from "./map-config.js";
 
 export async function loadRegions({ onProgress }) {
   await onProgress(30, "Loading region names…");
@@ -9,17 +14,21 @@ export async function loadRegions({ onProgress }) {
   const metadata = new Map(regionData.regions.map((region) => [region.id, region]));
   await onProgress(40, "Downloading detailed map boundaries…");
   const data = await loadMapBoundaries();
+  if (data.projection_scale != null && data.projection_scale !== MAP_SCALE)
+    throw new Error("Map projection changed; regenerate the phone boundaries.");
   const regions = [];
   const fragment = document.createDocumentFragment();
+  // Preprojected paths are cheap to prepare, so phones can draw more per frame.
+  const batchSize = data.projection_scale != null ? GEOMETRY_BATCH_SIZE * 4 : GEOMETRY_BATCH_SIZE;
   let completed = 0;
   await onProgress(DRAW_PROGRESS_START, "Drawing region boundaries…");
   for (const feature of data.features) {
-    if (completed++ % GEOMETRY_BATCH_SIZE === 0)
+    if (completed++ % batchSize === 0)
       await onProgress(
         DRAW_PROGRESS_START + Math.round((DRAW_PROGRESS_RANGE * completed) / data.features.length),
         `Drawing regions · ${completed} / ${data.features.length}`,
       );
-    const d = MapGeometry.path(feature.geometry);
+    const d = typeof feature.path === "string" ? feature.path : MapGeometry.path(feature.geometry);
     if (!d) continue;
     const id = feature.properties.NUTS_ID;
     const element = makeSVG("path", {

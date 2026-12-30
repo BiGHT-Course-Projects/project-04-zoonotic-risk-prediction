@@ -1,5 +1,5 @@
 import { renderPredictionInterval, renderPredictionShap } from "../shared/ui.js";
-import { readApiJSON } from "../shared/data.js?v=mobile-04";
+import { readApiJSON } from "../shared/data.js?v=mobile-05";
 import { ForecastPeriods } from "../forecast/forecast-periods.js";
 import { MapScale } from "../map/map-scale.js";
 // Predict with the saved model through the local Python endpoint.

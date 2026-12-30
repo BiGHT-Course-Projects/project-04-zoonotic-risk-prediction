@@ -5,7 +5,7 @@ import {
   loadMapMetadata,
   loadMapBoundaries,
   loadCountryBoundaries,
-} from "../shared/data.js?v=mobile-04";
+} from "../shared/data.js?v=mobile-05";
 import { MapGeometry, svgPoint, zoomView } from "../map/map-geometry.js";
 import { setupMapKeyboard } from "../map/map-navigation.js";
 import { MapScale } from "../map/map-scale.js";

@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import math
 import shutil
 import sys
 from pathlib import Path
@@ -9,12 +10,40 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
 DATA = FRONTEND / "assets" / "pages"
+MAP_SCALE = 650  # Must match frontend/map/map-config.js; checked by the map loader.
 
 
 def save(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(path, "wt", encoding="utf-8", compresslevel=6) as output:
         json.dump(value, output, separators=(",", ":"), allow_nan=False)
+
+
+def projected_path(geometry):
+    """Prepare the same Mercator paths used by the browser, rounded below a pixel."""
+    if geometry["type"] not in {"Polygon", "MultiPolygon"}:
+        raise ValueError("Unsupported NUTS boundary geometry")
+    polygons = (
+        [geometry["coordinates"]]
+        if geometry["type"] == "Polygon"
+        else geometry["coordinates"]
+    )
+    paths = []
+    for polygon in polygons:
+        for ring in polygon:
+            if len(ring) < 4:
+                continue
+            points = []
+            for longitude, latitude in ring:
+                x = round(MAP_SCALE * longitude * math.pi / 180, 2)
+                y = round(
+                    -MAP_SCALE
+                    * math.log(math.tan(math.pi / 4 + latitude * math.pi / 360)),
+                    2,
+                )
+                points.append(f"{x:g},{y:g}")
+            paths.append("M" + "L".join(points) + "Z")
+    return "".join(paths)
 
 
 def export_boundaries():
@@ -30,7 +59,7 @@ def export_boundaries():
         raise ValueError("NUTS boundaries are not a valid coverage")
     for filename, tolerance in (
         ("boundaries.json.gz", 0.005),
-        ("boundaries-mobile.json.gz", 0.01),
+        ("boundaries-mobile-paths.json.gz", 0.01),
     ):
         simplified = shapely.coverage_simplify(original, tolerance)
         if not shapely.coverage_is_valid(simplified) or any(
@@ -46,6 +75,10 @@ def export_boundaries():
                 key: feature["properties"].get(key)
                 for key in ("NUTS_ID", "NUTS_NAME", "CNTR_CODE")
             }
+            if filename == "boundaries-mobile-paths.json.gz":
+                feature["path"] = projected_path(feature.pop("geometry"))
+        if filename == "boundaries-mobile-paths.json.gz":
+            data["projection_scale"] = MAP_SCALE
         save(DATA / filename, data)
 
 
@@ -75,7 +108,7 @@ def build(destination):
     if (
         not (DATA / "runs.json.gz").is_file()
         or not (DATA / "boundaries.json.gz").is_file()
-        or not (DATA / "boundaries-mobile.json.gz").is_file()
+        or not (DATA / "boundaries-mobile-paths.json.gz").is_file()
     ):
         raise SystemExit("Map snapshots are missing; run pages.py export first")
     shutil.copytree(

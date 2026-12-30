@@ -376,7 +376,8 @@ run `python scripts/pages.py build /tmp/wnv-pages` and serve that directory with
 
 The Pages map uses simplified NUTS boundaries to reduce loading and drawing time,
 with a lighter version for phones. Shared edges are simplified together; all
-regions and island components are retained. To regenerate these assets, run
+regions and island components are retained. Phone paths are projected in advance
+to reduce downloads and browser work. To regenerate these assets, run
 `./.venv/bin/python scripts/pages.py boundaries`.
 The full local website continues to use the detailed boundaries.
 

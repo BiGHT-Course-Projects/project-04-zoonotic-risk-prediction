@@ -1,11 +1,11 @@
 import { $, escapeHTML, makeSVG, renderIcons } from "../shared/ui.js";
-import { fetchTrainingJSON, loadTrainingRun } from "../shared/data.js?v=mobile-04";
+import { fetchTrainingJSON, loadTrainingRun } from "../shared/data.js?v=mobile-05";
 import { MapScale } from "./map-scale.js";
 import { INITIAL_VIEW } from "./map-config.js";
 import { createRegionPanel } from "./region-panel.js";
-import { createMapNavigation } from "./map-navigation.js?v=mobile-04";
+import { createMapNavigation } from "./map-navigation.js?v=mobile-05";
 import { setupRegionSearch } from "./region-search.js";
-import { loadRegions } from "./map-loader.js?v=mobile-04";
+import { loadRegions } from "./map-loader.js?v=mobile-05";
 
 renderIcons();
 // Application state

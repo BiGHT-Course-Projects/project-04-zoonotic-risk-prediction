@@ -606,10 +606,19 @@ def test_pages_boundaries_simplify_shared_edges_without_gaps(tmp_path, monkeypat
     monkeypatch.setattr(pages, "FRONTEND", tmp_path)
     monkeypatch.setattr(pages, "DATA", assets / "pages")
     pages.export_boundaries()
-    for name in ("boundaries.json.gz", "boundaries-mobile.json.gz"):
+    for name in ("boundaries.json.gz", "boundaries-mobile-paths.json.gz"):
         with gzip.open(assets / "pages" / name, "rt") as source:
-            output = json.load(source)["features"]
+            data = json.load(source)
+        output = data["features"]
         assert [item["properties"]["NUTS_ID"] for item in output] == ["0", "1"]
+        if name == "boundaries-mobile-paths.json.gz":
+            assert data["projection_scale"] == pages.MAP_SCALE
+            assert all(
+                item["path"].startswith("M") and item["path"].endswith("Z")
+                for item in output
+            )
+            assert all("geometry" not in item for item in output)
+            continue
         simplified = [shape(item["geometry"]) for item in output]
         assert shapely.coverage_is_valid(simplified)
         assert sum(shapely.get_num_coordinates(item) for item in simplified) < sum(

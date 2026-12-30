@@ -845,6 +845,27 @@ test("two-finger pinch zooms the Europe map without selecting a region", async (
   await expect(page.locator(".raw-boundary.selected")).toHaveAttribute("data-raw-region", selected);
 });
 
+test("preprojected map paths load only with the matching projection", async ({ page }) => {
+  let projectionScale = 650;
+  const path = "M0,-500L10,-500L10,-510L0,-510L0,-500Z";
+  await page.route("**/assets/NUTS_RG_01M_2021_4326_LEVL_3.geojson", (route) =>
+    route.fulfill({
+      json: {
+        projection_scale: projectionScale,
+        features: [
+          { properties: { NUTS_ID: "ITI44", NUTS_NAME: "Latina", CNTR_CODE: "IT" }, path },
+        ],
+      },
+    }),
+  );
+  await page.reload();
+  await expect(page.locator("#startup-screen")).toBeHidden();
+  await expect(page.locator('[data-raw-region="ITI44"]')).toHaveAttribute("d", path);
+  projectionScale = 1;
+  await page.reload();
+  await expect(page.locator("#raw-map-loading")).toContainText("Map projection changed");
+});
+
 test("unsupported compressed map data produces a helpful message", async ({ page }) => {
   const { gzipSync } = require("zlib");
   await expect(page.locator("#startup-screen")).toBeHidden();

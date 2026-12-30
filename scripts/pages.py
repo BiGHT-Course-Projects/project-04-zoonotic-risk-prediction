@@ -17,6 +17,34 @@ def save(path, value):
         json.dump(value, output, separators=(",", ":"), allow_nan=False)
 
 
+def export_boundaries():
+    """Simplify shared edges together so the static map stays seamless on phones."""
+    import shapely
+    from shapely.geometry import mapping, shape
+
+    boundary = FRONTEND / "assets" / "NUTS_RG_01M_2021_4326_LEVL_3.geojson"
+    data = json.loads(boundary.read_text(encoding="utf-8"))
+    features = data["features"]
+    original = [shape(feature["geometry"]) for feature in features]
+    if not shapely.coverage_is_valid(original):
+        raise ValueError("NUTS boundaries are not a valid coverage")
+    simplified = shapely.coverage_simplify(original, 0.005)
+    if not shapely.coverage_is_valid(simplified) or any(
+        new.is_empty
+        or (old.is_valid and not new.is_valid)
+        or shapely.get_num_geometries(old) != shapely.get_num_geometries(new)
+        for old, new in zip(original, simplified, strict=True)
+    ):
+        raise ValueError("Simplification produced invalid boundaries")
+    for feature, geometry in zip(features, simplified, strict=True):
+        feature["geometry"] = mapping(geometry)
+        feature["properties"] = {
+            key: feature["properties"].get(key)
+            for key in ("NUTS_ID", "NUTS_NAME", "CNTR_CODE")
+        }
+    save(DATA / "boundaries.json.gz", data)
+
+
 def export():
     from serve_ui import available_runs, read_run
 
@@ -36,12 +64,7 @@ def export():
             print(f"Exporting {name}: {year}", flush=True)
             save(DATA / name / f"{year}.json.gz", read_run(path, year))
     save(DATA / "runs.json.gz", manifest)
-    boundary = FRONTEND / "assets" / "NUTS_RG_01M_2021_4326_LEVL_3.geojson"
-    with (
-        boundary.open("rb") as source,
-        gzip.open(DATA / "boundaries.json.gz", "wb") as output,
-    ):
-        shutil.copyfileobj(source, output)
+    export_boundaries()
 
 
 def build(destination):
@@ -84,7 +107,9 @@ def build(destination):
 if __name__ == "__main__":
     if sys.argv[1:] == ["export"]:
         export()
+    elif sys.argv[1:] == ["boundaries"]:
+        export_boundaries()
     elif len(sys.argv) == 3 and sys.argv[1] == "build":
         build(Path(sys.argv[2]))
     else:
-        raise SystemExit("Usage: pages.py export | build DESTINATION")
+        raise SystemExit("Usage: pages.py export | boundaries | build DESTINATION")

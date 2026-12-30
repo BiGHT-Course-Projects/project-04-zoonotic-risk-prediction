@@ -1,4 +1,4 @@
-import { $, escapeHTML } from "./ui.js";
+import { $, escapeHTML } from "../shared/ui.js";
 import { SEARCH_RESULT_LIMIT } from "./map-config.js";
 
 export function setupRegionSearch({ getRegions, onSelect }) {

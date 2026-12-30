@@ -70,7 +70,11 @@ def build(destination):
         "</head>",
         '<meta name="map-snapshot" content="true"><style>.workspace-nav{display:none}</style></head>',
     )
-    for script in ("navigation.js", "location-preview.js", "forecast.js"):
+    for script in (
+        "shared/navigation.js",
+        "location/location-preview.js",
+        "forecast/forecast.js",
+    ):
         html = "\n".join(
             line for line in html.split("\n") if f'src="{script}?' not in line
         )

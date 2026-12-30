@@ -829,7 +829,7 @@ test("country prediction colors use the national thresholds", async ({ page }) =
 
 test("draft case counts do not treat blank or invalid values as zero", async ({ page }) => {
   const counts = await page.evaluate(async () => {
-    const { caseCount } = await import("./forecast-drafts.js");
+    const { caseCount } = await import("./forecast/forecast-drafts.js");
     return ["", "   ", null, true, -1, 1.5, "0", 0, "12"].map(caseCount);
   });
   expect(counts).toEqual([null, null, null, null, null, null, 0, 0, 12]);
@@ -837,7 +837,7 @@ test("draft case counts do not treat blank or invalid values as zero", async ({ 
 
 test("forecast periods handle year boundaries and reject invalid months", async ({ page }) => {
   const periods = await page.evaluate(async () => {
-    const { ForecastPeriods } = await import("./forecast-periods.js");
+    const { ForecastPeriods } = await import("./forecast/forecast-periods.js");
     return [
       ForecastPeriods.from("2025-12", 2),
       ForecastPeriods.from("2024-01", 1),
@@ -898,7 +898,7 @@ test("country responses require one valid prediction for every expected region",
   page,
 }) => {
   const results = await page.evaluate(async () => {
-    const { hasValidCountryRegions } = await import("./forecast-drafts.js");
+    const { hasValidCountryRegions } = await import("./forecast/forecast-drafts.js");
     const row = (nuts_id) => ({
       nuts_id,
       current_human_count: 0,
@@ -920,7 +920,7 @@ test("country responses require one valid prediction for every expected region",
 
 test("country CSV safely preserves names with accents, commas, and quotes", async ({ page }) => {
   const text = await page.evaluate(async () => {
-    const { countryDraftCsv } = await import("./forecast-drafts.js");
+    const { countryDraftCsv } = await import("./forecast/forecast-drafts.js");
     return countryDraftCsv({
       country: "XX",
       ids: ["XX001"],

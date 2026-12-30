@@ -1,5 +1,5 @@
-import { $, escapeHTML, makeSVG, renderIcons } from "./ui.js";
-import { fetchTrainingJSON, loadTrainingRun } from "./data.js";
+import { $, escapeHTML, makeSVG, renderIcons } from "../shared/ui.js";
+import { fetchTrainingJSON, loadTrainingRun } from "../shared/data.js";
 import { MapScale } from "./map-scale.js";
 import { INITIAL_VIEW } from "./map-config.js";
 import { createRegionPanel } from "./region-panel.js";

@@ -1,4 +1,4 @@
-import { $, escapeHTML, renderShapFeature } from "./ui.js";
+import { $, escapeHTML, renderShapFeature } from "../shared/ui.js";
 
 export function createRegionPanel({ state, mapState, metricValue, periodLabel, partitionLabel }) {
   const formatNumber = new Intl.NumberFormat("en-GB");

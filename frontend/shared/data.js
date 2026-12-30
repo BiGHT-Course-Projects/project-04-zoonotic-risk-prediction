@@ -1,4 +1,4 @@
-import { REQUEST_TIMEOUT_MS } from "./map-config.js";
+import { REQUEST_TIMEOUT_MS } from "../map/map-config.js";
 // Use AbortController rather than AbortSignal.timeout for older browsers, and
 // release the timer as soon as the response body has been read.
 async function withTimeout(action) {

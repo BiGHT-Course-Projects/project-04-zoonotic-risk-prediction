@@ -1,14 +1,14 @@
-import { makeSVG, renderPredictionShap } from "./ui.js";
+import { makeSVG, renderPredictionShap } from "../shared/ui.js";
 import {
   fetchTrainingJSON,
   readApiJSON,
   loadMapMetadata,
   loadMapBoundaries,
   loadCountryBoundaries,
-} from "./data.js";
-import { MapGeometry, svgPoint, zoomView } from "./map-geometry.js";
-import { setupMapKeyboard } from "./map-navigation.js";
-import { MapScale } from "./map-scale.js";
+} from "../shared/data.js";
+import { MapGeometry, svgPoint, zoomView } from "../map/map-geometry.js";
+import { setupMapKeyboard } from "../map/map-navigation.js";
+import { MapScale } from "../map/map-scale.js";
 import { ForecastPeriods } from "./forecast-periods.js";
 import {
   caseCount,
@@ -26,7 +26,7 @@ import {
   WHEEL_ZOOM_STEP,
   ZOOM_STEP,
   REQUEST_TIMEOUT_MS,
-} from "./map-config.js";
+} from "../map/map-config.js";
 // Drafts stay in this tab. Forecast requests send case counts to the local server,
 // which combines them with the selected region's saved public features.
 (() => {

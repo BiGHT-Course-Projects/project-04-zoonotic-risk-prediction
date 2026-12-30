@@ -1,7 +1,7 @@
-import { renderPredictionShap } from "./ui.js";
-import { readApiJSON } from "./data.js";
-import { ForecastPeriods } from "./forecast-periods.js";
-import { MapScale } from "./map-scale.js";
+import { renderPredictionShap } from "../shared/ui.js";
+import { readApiJSON } from "../shared/data.js";
+import { ForecastPeriods } from "../forecast/forecast-periods.js";
+import { MapScale } from "../map/map-scale.js";
 // Predict with the saved model through the local Python endpoint.
 (() => {
   const form = document.querySelector("#location-form");

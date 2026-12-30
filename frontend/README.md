@@ -161,7 +161,7 @@ loaded or recomputed for the saved-run map.
 The shared selector contains **Europe map**, **Other location**, **Forecast
 with your data**, and **Tutorial**. It stays above page-specific controls; the
 model label, mode, and period controls belong to the Europe map view.
-`navigation.js` handles switching pages independently of the prediction forms.
+`shared/navigation.js` handles switching pages independently of the prediction forms.
 Both manual pages are independent of the selected training run.
 The Tutorial page plays the three-step walkthrough from `assets/tutorial.mp4`
 in a responsive 16:9 native video player, with playback, seeking, volume, and
@@ -294,26 +294,34 @@ uv run python frontend/tools/prepare_country_boundaries.py
 
 ## Frontend development checks
 
-Shared typography, layout, and navigation live in `styles.css`; map-specific
-styles are split between `map.css` (geometry and legend), `map-controls.css`
-(period and mode controls), `region-panel.css` (region details, intervals, SHAP
-and search), and `map-loading.css` (startup and loading states). The location form
-lives in `location.css`, area selection and case entry in `forecast.css`, and the
-tutorial player in `video.css`.
+The frontend is organized by feature:
+
+- `map/`: the Europe map, its controls, and the selected-region panel.
+- `forecast/`: forecasts using historical data and the shared forecast periods.
+- `location/`: the manual prediction form.
+- `shared/`: common data, navigation, presentation helpers, and base styles.
+- `tutorial/`: tutorial styling; `assets/`, `tests/`, and `tools/` hold data and development resources.
+
+Shared typography, layout, and navigation live in `shared/styles.css`; map-specific
+styles are split between `map/map.css` (geometry and legend), `map/map-controls.css`
+(period and mode controls), `map/region-panel.css` (region details, intervals, SHAP
+and search), and `map/map-loading.css` (startup and loading states). The location form
+lives in `location/location.css`, area selection and case entry in `forecast/forecast.css`, and the
+tutorial player in `tutorial/video.css`.
 Each file keeps its responsive rules together, with one base definition per
 selector instead of successive overrides. The location form uses display units, converted by its prediction helper; the
 forecast page uses the feature table’s existing training units.
 
-Browser scripts use native ES modules with explicit imports. `app.js` keeps the
-Europe map's state and period selection private; `map-loader.js` draws regions,
-`map-navigation.js` handles pan/zoom/centering, `region-search.js` handles search,
-and `region-panel.js` renders the selected region. `forecast.js` handles the
-forecast page's controls and requests; `forecast-drafts.js` contains the shared
+Browser scripts use native ES modules with explicit imports. `map/app.js` keeps the
+Europe map's state and period selection private; `map/map-loader.js` draws regions,
+`map/map-navigation.js` handles pan/zoom/centering, `map/region-search.js` handles search,
+and `map/region-panel.js` renders the selected region. `forecast/forecast.js` handles the
+forecast page's controls and requests; `forecast/forecast-drafts.js` contains the shared
 validation, country aggregation, CSV serialization, and response checks for in-memory regional drafts.
-`location-preview.js` builds and submits the manual form. Shared map settings
-live in `map-config.js`, and both maps use the projection and zoom calculations
-in `map-geometry.js`. `data.js` caches map downloads and handles API responses
-and read timeouts; `ui.js` contains shared presentation helpers, including SHAP
+`location/location-preview.js` builds and submits the manual form. Shared map settings
+live in `map/map-config.js`, and both maps use the projection and zoom calculations
+in `map/map-geometry.js`. `shared/data.js` caches map downloads and handles API responses
+and read timeouts; `shared/ui.js` contains shared presentation helpers, including SHAP
 labels and bars.
 Observed counts are normalized from the API's `target` field to `observed` in UI state.
 

@@ -1,6 +1,6 @@
-import { loadMapMetadata, loadMapBoundaries } from "./data.js";
+import { loadMapMetadata, loadMapBoundaries } from "../shared/data.js";
 import { MapGeometry } from "./map-geometry.js";
-import { makeSVG } from "./ui.js";
+import { makeSVG } from "../shared/ui.js";
 import { GEOMETRY_BATCH_SIZE, DRAW_PROGRESS_START, DRAW_PROGRESS_RANGE } from "./map-config.js";
 
 export async function loadRegions({ onProgress }) {

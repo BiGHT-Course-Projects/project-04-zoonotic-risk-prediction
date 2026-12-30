@@ -1,4 +1,4 @@
-import { $ } from "./ui.js";
+import { $ } from "../shared/ui.js";
 import { svgPoint, zoomView } from "./map-geometry.js";
 import {
   INITIAL_VIEW,

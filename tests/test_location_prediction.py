@@ -198,7 +198,8 @@ def test_shap_contributions_match_predictions_and_reject_mismatch():
         model, features, ["first", "second"], predictions
     )
     assert all(
-        {row["feature"] for row in explanation} == {"first", "second"}
+        explanation is not None
+        and {row["feature"] for row in explanation} == {"first", "second"}
         for explanation in explanations
     )
     assert (

@@ -178,9 +178,9 @@ def predict_cases(model, matrix, weighted, target, horizon=1):
 
 def prediction_explanations(model, matrix, names, predictions):
     """Return validated top contributions for each raw prediction, when available."""
-    try:
-        import xgboost as xgb
+    import xgboost as xgb
 
+    try:
         booster = model.get_booster()
         best = booster.attr("best_iteration")
         values = np.asarray(

@@ -22,6 +22,7 @@ from zoonotic_risk_prediction.models.forecast_prediction import (
     predict_forecast,
 )
 from zoonotic_risk_prediction.models.location_prediction import predict_location
+from zoonotic_risk_prediction.models.ui_runs import configured_run, run_horizon
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "outputs" / "train"
@@ -35,6 +36,61 @@ SHAP_KEYS = (
     "origin_month",
     "partition",
 )
+POPULATION_FEATURES = (
+    "population_less_15y",
+    "population_15_64y",
+    "population_over_65y",
+)
+
+
+def read_population(frame, config, run_directory=None):
+    """Recover age-bin totals from the run's exact region and feature-period rows."""
+    if config is None:
+        return {}
+    source_name = OmegaConf.select(config, "data.input_path")
+    if not isinstance(source_name, str):
+        return {}
+    source = Path(source_name)
+    if not source.is_absolute():
+        source = ROOT / source
+    if run_directory is not None:
+        extended = Path(run_directory) / "ui_features.parquet"
+        if extended.is_file():
+            source = extended
+    if not source.is_file():
+        return {}
+    keys = [name for name in SHAP_KEYS if name != "partition" and name in frame.columns]
+    try:
+        features = pl.scan_parquet(source).select(*keys, *POPULATION_FEATURES)
+        for column in ("year", "month"):
+            if column in keys:
+                features = features.filter(
+                    pl.col(column).is_in(frame[column].unique().to_list())
+                )
+        features = features.join(
+            frame.select(keys).lazy(), on=keys, how="semi"
+        ).collect()
+    except (OSError, ValueError, pl.exceptions.PolarsError):
+        return {}
+    duplicates = set(
+        features.filter(features.select(keys).is_duplicated()).select(keys).iter_rows()
+    )
+    population = {}
+    for row in features.to_dicts():
+        key = tuple(row[name] for name in keys)
+        values = [row[name] for name in POPULATION_FEATURES]
+        if key in duplicates or any(
+            value is None or not math.isfinite(value) or value < 0 for value in values
+        ):
+            continue
+        try:
+            # Preprocessing uses log1p; invert each age group before adding it.
+            total = math.fsum(math.expm1(value) for value in values)
+        except OverflowError:
+            continue
+        if math.isfinite(total):
+            population[key] = total
+    return population
 
 
 def read_shap(path, frame, config, case_column):
@@ -85,7 +141,9 @@ def read_shap(path, frame, config, case_column):
                 ]
     except (OSError, ValueError, TypeError, pl.exceptions.PolarsError):
         summary = []
-    shap_path = path.parent / "shap_values.parquet"
+    shap_path = path.parent / "ui_shap_values.parquet"
+    if not shap_path.is_file():
+        shap_path = path.parent / "shap_values.parquet"
     if not shap_path.is_file() or shap_path.is_symlink() or case_column is None:
         return local, summary
     keys = [name for name in SHAP_KEYS if name in frame.columns]
@@ -153,14 +211,25 @@ def read_shap(path, frame, config, case_column):
 
 
 def attach_quantile_bounds(point_path, frame, point_config):
-    """Join a separate unweighted quantile model with matching data and split."""
+    """Join the paired quantile model using exact dates and matching run metadata."""
     if (
         point_config is None
         or not point_config.get("data")
         or not point_config.get("split")
     ):
         return frame, None
-    for path in sorted(RUNS.glob("*/*/predictions.parquet"), reverse=True):
+    paired = next(
+        (h for h in (1, 2, 3) if configured_run(h) == point_path.parent), None
+    )
+    quantile_run = configured_run(paired, "quantile") if paired else None
+    candidates = (
+        ([quantile_run / "ui_predictions.parquet"] if quantile_run else [])
+        if paired
+        else sorted(RUNS.glob("*/*/predictions.parquet"), reverse=True)
+    )
+    for path in candidates:
+        if not path.is_file():
+            continue
         config_path = path.parent / ".hydra" / "config.yaml"
         if (
             path == point_path
@@ -172,14 +241,22 @@ def attach_quantile_bounds(point_path, frame, point_config):
         config = OmegaConf.load(config_path)
         if (
             OmegaConf.select(config, "model.objective") != "reg:quantileerror"
-            or OmegaConf.select(config, "training.weighting.enabled") is not False
+            or (
+                not paired
+                and OmegaConf.select(config, "training.weighting.enabled") is not False
+            )
+            or (
+                paired
+                and OmegaConf.select(config, "training.weighting.enabled")
+                != OmegaConf.select(point_config, "training.weighting.enabled")
+            )
             or OmegaConf.select(config, "data") != point_config.data
             or OmegaConf.select(config, "split") != point_config.split
         ):
             continue
         quantiles = pl.scan_parquet(path)
         columns = quantiles.collect_schema().names()
-        keys = list(dict.fromkeys([*point_config.data.metadata_columns, "partition"]))
+        keys = [name for name in SHAP_KEYS if name in frame.columns]
         required = [*keys, "target", "prediction_q0.05", "prediction_q0.95"]
         if not set(required).issubset(columns) or not set(keys).issubset(frame.columns):
             continue
@@ -199,7 +276,9 @@ def attach_quantile_bounds(point_path, frame, point_config):
         return frame.join(bounds, on=keys, how="left", validate="1:1"), {
             "level": 0.9,
             "source_run": str(path.parent.relative_to(RUNS)),
-            "weighted": False,
+            "weighted": bool(
+                OmegaConf.select(config, "training.weighting.enabled", default=False)
+            ),
             "lower_quantile": 0.05,
             "upper_quantile": 0.95,
         }
@@ -207,6 +286,21 @@ def attach_quantile_bounds(point_path, frame, point_config):
 
 
 def available_runs():
+    prepared = {}
+    for horizon in (1, 2, 3):
+        point = configured_run(horizon)
+        quantile = configured_run(horizon, "quantile")
+        if (
+            point is None
+            or quantile is None
+            or not point.resolve().is_relative_to(RUNS.resolve())
+        ):
+            continue
+        prediction = point / "ui_predictions.parquet"
+        if prediction.is_file() and (quantile / "ui_predictions.parquet").is_file():
+            prepared[str(point.relative_to(RUNS))] = prediction
+    if prepared:
+        return prepared
     # Prefer the newest weighted point model on the supplied monthly dataset.
     # Keep the existing point output available until that run has been trained.
     for prediction in sorted(RUNS.glob("*/*/predictions.parquet"), reverse=True):
@@ -267,12 +361,24 @@ def read_run(path, year=None, month=None):
         *time_columns,
         *(["partition"] if "partition" in frame.columns else []),
     ]
-    periods = frame.select(period_columns).unique().sort(time_columns).to_dicts()
-    for period in periods:
-        period["has_target"] = "target" in frame.columns
-        period["has_prediction"] = (
-            case_column is not None or "risk_score" in frame.columns
+    value_columns = [c for c in (case_column, "risk_score") if c in frame.columns]
+    periods = (
+        frame.group_by(period_columns)
+        .agg(
+            (
+                pl.col("target").is_not_null().any()
+                if "target" in frame.columns
+                else pl.lit(False)
+            ).alias("has_target"),
+            (
+                pl.any_horizontal(pl.col(c).is_not_null() for c in value_columns).any()
+                if value_columns
+                else pl.lit(False)
+            ).alias("has_prediction"),
         )
+        .sort(time_columns)
+        .to_dicts()
+    )
     if monthly and year is None:
         year, month = periods[-1]["year"], periods[-1]["month"]
     if year is not None:
@@ -283,6 +389,10 @@ def read_run(path, year=None, month=None):
         frame = frame.filter(pl.col("month") == month)
     if frame.is_empty():
         raise ValueError("No predictions are available for this period")
+    population = read_population(frame, config, path.parent)
+    population_keys = [
+        name for name in SHAP_KEYS if name != "partition" and name in frame.columns
+    ]
     shap, shap_summary = read_shap(path, frame, config, case_column)
     shap_keys = [name for name in SHAP_KEYS if name in frame.columns]
     frame, interval = attach_quantile_bounds(path, frame, config)
@@ -292,9 +402,15 @@ def read_run(path, year=None, month=None):
             "nuts_id": row["nuts_id"],
             "year": row["year"],
             "partition": row.get("partition"),
+            "population_total": population.get(
+                tuple(row[name] for name in population_keys)
+            ),
         }
         if monthly:
             result["month"] = row["month"]
+        for name in ("origin_year", "origin_month"):
+            if name in row:
+                result[name] = row[name]
         for name, column in (
             ("target", "target"),
             ("risk_score", "risk_score"),
@@ -337,6 +453,7 @@ def read_run(path, year=None, month=None):
         rows.append(result)
     return {
         "model": model,
+        "horizon": run_horizon(path.parent) if config is not None else 1,
         "weighted": bool(
             OmegaConf.select(config, "training.weighting.enabled", default=False)
         )
@@ -407,7 +524,26 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             runs = available_runs()
             if url.path == "/api/runs":
-                result = {"runs": list(runs)}
+                configured = {h: configured_run(h) for h in (1, 2, 3)}
+                result = {
+                    "runs": list(runs),
+                    "horizons": [
+                        {
+                            "horizon": h,
+                            "run": next(
+                                (
+                                    key
+                                    for key, path in runs.items()
+                                    if path.parent == configured[h]
+                                ),
+                                None,
+                            ),
+                        }
+                        for h in (1, 2, 3)
+                    ],
+                }
+                if not any(row["run"] for row in result["horizons"]):
+                    result["horizons"] = [{"horizon": 1, "run": next(iter(runs), None)}]
             elif url.path == "/api/run":
                 run_id = parse_qs(url.query).get("id", [""])[0]
                 if run_id not in runs:
@@ -418,12 +554,14 @@ class Handler(SimpleHTTPRequestHandler):
                 month = int(query["month"][0]) if "month" in query else None
                 result = read_run(runs[run_id], year=year, month=month)
             elif url.path == "/api/forecast-options":
-                result = forecast_options()
+                horizon = int(parse_qs(url.query).get("horizon", ["1"])[0])
+                result = forecast_options(horizon=horizon)
             elif url.path == "/api/forecast-template":
                 query = parse_qs(url.query)
                 country = query.get("country", [""])[0]
                 month = query.get("observation_month", [""])[0]
-                content = country_template(country, month)
+                horizon = int(query.get("horizon", ["1"])[0])
+                content = country_template(country, month, horizon=horizon)
                 body = ("\ufeff" + content).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/csv; charset=utf-8")

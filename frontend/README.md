@@ -12,11 +12,58 @@ The official NUTS 2021 boundaries must be available at
 
 ## Training outputs
 
-The first map displays **XGBoost** directly, with no training-run selector. It
-uses the newest completed weighted XGBoost point run on
-`features_nuts3_2010-2026_h1_seed0_all.parquet`. Until one exists, it keeps the
-existing normal output `outputs/train/2026-12-12/19-07-39/predictions.parquet`.
-Annual, quantile and unweighted runs do not replace a matching weighted run. No prediction copies or mock fallback are used.
+The first map displays **XGBoost** directly. `configs/modeling/ui_runs.yaml`
+explicitly pairs the supplied weighted point and quantile runs for horizons
+1, 2 and 3. The **Months ahead** menu switches between verified monthly outputs.
+Horizons whose monthly dates cannot yet be verified are disabled. All three
+horizons are prepared locally. Switching horizons retains the selected target
+month when it exists in the new run.
+The original downloaded files are preserved under ignored `outputs/train/ui_imports/`.
+When no prepared catalog runs exist, the previous weighted h1 selection remains
+available for older local installations.
+
+These exports omit month and origin dates. To restore them, run:
+
+```bash
+uv run python scripts/prepare_ui_run.py FEATURE_TABLE POINT_RUN QUANTILE_RUN
+```
+
+The script checks row identities/order and reproduces every point and quantile
+prediction before writing separate `ui_predictions.parquet` and `ui_shap_values.parquet`
+copies. It leaves the original exports unchanged. The h1 table was recovered by
+filtering the existing full h1 dataset to the run's selected years; all 234,311
+point predictions and three quantiles reproduced exactly. The h2/h3 feature
+tables were recovered using the preprocessing code's additional one-/two-month
+shift of baseline features; target counts and target-relative lag-12 counts stay
+on their target dates. The missing 2009 boundary months were rebuilt with the
+existing raw animal and demographic preprocessors. Weather is missing there
+because the local ERA5 file starts in January 2010. Every point prediction and
+all three quantiles were verified for each horizon before enabling it. Recovery
+artifacts and provenance are under `outputs/train/ui_imports/recovery/`.
+An unchanged h1 table cannot be substituted for h2 or h3.
+
+To extend the map beyond the last saved target month, run:
+
+```bash
+uv run python scripts/extend_ui_forecasts.py
+```
+
+This uses the existing h1 observation rows with each horizon's own point and
+quantile weights. Origin-month inputs stay fixed, while target dates and
+target-relative annual case history are recomputed. The latest prepared origin
+is October 2026: h1 reaches November 2026, h2 December 2026, and h3 January 2027.
+The h3 run also gains December from September inputs. October weather inputs
+are missing in the supplied data and stay missing, following training behavior.
+No future weather or case counts are invented.
+
+Generated rows have a `forecast` label and null observed targets. Their intervals
+and local SHAP are generated from the same inputs. The original exports, models,
+evaluation metrics and feature datasets are preserved; only UI copies are extended.
+`ui_features.parquet` supplies matching population and page-three inputs. The
+calendar exposes the new target months, disables observed-data mode where counts
+are unknown, and shows the forecast origin in region details. Rerunning the
+extension replaces generated forecasts without duplicating them. Run it after
+`prepare_ui_run.py` if rebuilding monthly UI copies.
 
 Required columns: `nuts_id`, `year`. A `month` column enables monthly periods.
 Monthly outputs default to their latest available month, in prediction mode.
@@ -42,22 +89,43 @@ their decimal values.
 Search region details by NUTS code, name, or country. Selecting a result centers
 the map. Map colors and rankings follow the selected period and mode.
 
-The server exposes `/api/runs` with only the selected run and
+The server exposes `/api/runs` with verified runs and horizon availability, and
 `/api/run?id=DATE/TIME&year=YYYY&month=MM` for period data. It reads Parquet without loading the saved model. Static files
 are served from `frontend/`.
 
 Negative expected case counts are clipped to zero using the shared post-processing function. Raw saved predictions remain available for explanations.
+
+## Population comparison
+
+The region's case-count box shows predicted or reported **cases per 100,000
+residents** for the selected period. The estimated population is inside the ⓘ
+details beside that rate. Population
+is recovered from the selected run's feature table by reversing `log1p` with
+`expm1` for each of `population_less_15y`, `population_15_64y`, and
+`population_over_65y`, then adding the three age groups. The rate is
+`displayed cases / population * 100000`; calculations use unrounded values.
+The clickable ⓘ also explains the age groups and rate formula.
+It explains that high/low interpretation requires comparison with the region's
+usual rate for the same month. No historical
+benchmark or validated high/low risk categories are calculated by this panel.
+
+Feature rows must match the region and all available target/origin date keys.
+Missing, invalid or duplicate population rows are unavailable rather than treated
+as zero. A zero population cannot produce a rate. The population values are saved
+demographic estimates, not a fresh population lookup. The map still works when
+the feature table is absent, with the comparison marked unavailable.
 
 ## Prediction intervals
 
 Prediction mode shows a **90% prediction interval** in the map's region hover
 bubble and inside the selected region's prediction box, below its case estimate.
 A clickable **ⓘ** expands an explanation of the percentiles, nominal coverage,
-prediction versus confidence intervals, display rules, and the current model
-mismatch. The explanation also supports keyboard and touch interaction.
+prediction versus confidence intervals, display rules, and the separate model
+objectives. The explanation also supports keyboard and touch interaction.
 On touch devices, tap a
-region to read its interval in the details panel. These are the saved 5th and 95th percentiles from the newest
-compatible **unweighted quantile model**, separate from the weighted point model.
+region to read its interval in the details panel. These are the saved 5th and 95th
+percentiles from the explicitly paired **weighted quantile model** for the same
+horizon, data and split, separate from the weighted point model.
 The card labels this source explicitly; it is not a confidence interval for the
 weighted model's mean and nominal coverage is not a calibration guarantee.
 
@@ -104,13 +172,15 @@ switch pages. Replace the MP4 and `assets/tutorial-poster.jpg` to update the vid
 ## Other location prediction
 
 Page two sends its 28 numeric inputs to `POST /api/predict-location` on the same
-Python server. It uses the saved weighted XGBoost model from
-`outputs/train/2026-12-12/23-22-19/`; it never trains a model or changes page one's
+Python server. It selects the saved weighted XGBoost point model for the chosen
+horizon from `configs/modeling/ui_runs.yaml`; it never trains a model or changes page one's
 saved prediction outputs. Country and region text are display labels and stay
 in the browser. The saved model was trained on European NUTS3 data.
 
-The current model supports **one month ahead**. The other horizon options are
-disabled and the backend rejects them. Current cases refer to the observation
+The supplied models support **1, 2 or 3 months ahead**. The backend derives the
+three extra calendar features (`month`, `origin_year`, `origin_month`) from the
+selected observation month and horizon, giving the models their 31 inputs.
+Current cases refer to the observation
 month; historical cases refer to the forecast month one year earlier.
 
 Enter original values in the units shown. The Python helper converts Celsius to
@@ -131,7 +201,7 @@ The same helper can run without the website:
 uv run python scripts/inference_ui.py payload.json
 ```
 
-`payload.json` contains `observation_month` (YYYY-MM), `horizon` (1), and a
+`payload.json` contains `observation_month` (YYYY-MM), `horizon` (1, 2 or 3), and a
 `features` object with all 28 numeric form inputs in their original units. The
 optional `--run-dir` selects another compatible saved model folder containing
 `model.joblib`, `feature_names.json`, and `.hydra/config.yaml`.
@@ -139,24 +209,27 @@ optional `--run-dir` selects another compatible saved model folder containing
 ## Forecast with your data
 
 This page calls `POST /api/predict-forecast` to run the saved weighted XGBoost
-model from `outputs/train/2026-12-12/23-22-19/`. Select a **NUTS3 region** and an
+point model for the selected horizon from `configs/modeling/ui_runs.yaml`.
+Select a **NUTS3 region** and an
 observation month, enter current cases and the forecast month's case count one
 year earlier, then click **Predict cases**. The result is calculated by the
 model; no fixed preview or risk classification is shown.
 
 The backend reads the public-feature table named by that model's saved config.
-It selects the exact region, origin month and one-month-ahead target month,
+It selects the exact region, origin month and target month for that horizon,
 replaces `current_human_count` and `human_count_lag_12` with your entries, and
-preserves the other 26 features in their saved training units and column order.
-The target column and geographic/date metadata are excluded from model inputs.
+preserves all other model features in their saved training units and column order,
+including the three calendar features expected by the supplied models.
+The observed target and geographic identifier are excluded from model inputs.
 The source table, model and main-map outputs are never modified.
 
-`GET /api/forecast-options` provides available observation months and region IDs.
+`GET /api/forecast-options?horizon=1` provides available observation months,
+region IDs and horizons with both a model and a local feature table.
 The form labels the use of **saved public features**; monthly API refresh is not
-connected. With the supplied table, observations run from December 2009 through
-October 2026, with predictions one month later. Unsupported dates/regions,
+connected. Dates come from the selected model's feature table. Unsupported dates/regions,
 duplicate feature rows and invalid case counts produce an explicit error.
-Two- and three-month horizons are disabled until suitable models and features exist.
+All three horizons have a verified feature table locally at the paths named in
+`.hydra/config.yaml`; installations missing a horizon's table disable that option.
 
 For **Whole country**, choose the country and observation month, then click
 **Download blank CSV**. The template contains every official NUTS3 region from
@@ -181,9 +254,9 @@ When every regional forecast is current, the country prediction is their sum.
 A new upload replaces regional inputs only after successful backend validation.
 Clearing a country's data clears that month's entries for its regions too.
 
-`GET /api/forecast-template?country=IT&observation_month=2026-06` downloads the
+`GET /api/forecast-template?country=IT&observation_month=2026-06&horizon=1` downloads the
 blank template. `POST /api/predict-country` accepts `country_code`,
-`observation_month`, `horizon: 1`, and the completed CSV as the `csv` string.
+`observation_month`, `horizon` (1, 2 or 3 when available), and the completed CSV as the `csv` string.
 CSV contents stay in memory and are not written to the dataset or disk.
 
 Drafts and calculated results stay in this browser tab, independently for each

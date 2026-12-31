@@ -8,7 +8,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from zoonotic_risk_prediction.models.location_prediction import (
-    DEFAULT_RUN,
     predict_location,
 )
 
@@ -18,9 +17,9 @@ def main():
     parser.add_argument(
         "input",
         type=Path,
-        help="JSON containing observation_month, horizon=1 and features",
+        help="JSON containing observation_month, horizon (1, 2 or 3) and features",
     )
-    parser.add_argument("--run-dir", type=Path, default=DEFAULT_RUN)
+    parser.add_argument("--run-dir", type=Path)
     args = parser.parse_args()
     try:
         result = predict_location(json.loads(args.input.read_text()), args.run_dir)

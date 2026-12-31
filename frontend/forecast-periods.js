@@ -19,7 +19,11 @@ export const ForecastPeriods = (() => {
       target.setUTCMonth(target.getUTCMonth() + ahead);
       const history = new Date(target);
       history.setUTCFullYear(history.getUTCFullYear() - 1);
+      const key = (date) =>
+        `${String(date.getUTCFullYear()).padStart(4, "0")}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
       return {
+        targetMonth: key(target),
+        historyMonth: key(history),
         origin: formatter.format(origin),
         target: formatter.format(target),
         history: formatter.format(history),

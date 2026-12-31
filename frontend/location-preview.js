@@ -238,7 +238,7 @@ import { ForecastPeriods } from "./forecast-periods.js";
     byId("preview-cases").textContent = "—";
     byId("preview-cases-note").textContent = "Your model estimate will appear here.";
     byId("preview-status").textContent =
-      "Complete every field, then predict cases for the next month.";
+      "Complete every field, then predict cases for the selected period.";
     updateContext();
   }
 

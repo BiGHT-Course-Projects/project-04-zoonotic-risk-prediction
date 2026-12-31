@@ -93,6 +93,58 @@ test("forecast submits the exact region, origin and case counts and displays the
   await expect(page.locator(".forecast-risk")).toHaveCount(0);
 });
 
+test("forecast horizon changes update target dates and keep each historical count separate", async ({
+  page,
+}) => {
+  await page.route("**/api/forecast-options*", (route) => {
+    const horizon = Number(new URL(route.request().url()).searchParams.get("horizon") || 1);
+    return route.fulfill({
+      json: {
+        horizon,
+        horizons: [1, 2, 3],
+        observation_months: ["2026-06"],
+        region_ids: ["ITI44", "FR101"],
+        country_regions: { IT: ["ITI44"], FR: ["FR101"] },
+      },
+    });
+  });
+  await page.route("**/api/predict-forecast", (route) => {
+    const payload = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        predicted_cases: 6.75,
+        weighted: true,
+        horizon: payload.horizon,
+        forecast_month: `2026-${6 + payload.horizon}`,
+        nuts_id: payload.nuts_id,
+      },
+    });
+  });
+  await openForecast(page);
+  await fillForecast(page);
+  await predict(page);
+  for (const [horizon, month] of [
+    [2, "August"],
+    [3, "September"],
+  ]) {
+    await page.locator("#forecast-horizon").selectOption(String(horizon));
+    await expect(page.locator("#forecast-horizon")).toBeEnabled();
+    await expect(page.locator("#forecast-result")).toBeHidden();
+    await expect(page.locator("#forecast-current-cases")).toHaveValue("12");
+    await expect(page.locator("#forecast-history-cases")).toHaveValue("");
+    await expect(page.locator("#forecast-history-period")).toContainText(`${month} 2025`);
+    await page.locator("#forecast-history-cases").fill(String(horizon));
+    const request = page.waitForRequest("**/api/predict-forecast");
+    await predict(page);
+    expect((await request).postDataJSON().horizon).toBe(horizon);
+    await expect(page.locator("#forecast-result-period")).toHaveText(`Latina · ${month} 2026`);
+  }
+  await page.locator("#forecast-horizon").selectOption("2");
+  await expect(page.locator("#forecast-horizon")).toBeEnabled();
+  await expect(page.locator("#forecast-history-cases")).toHaveValue("2");
+  await expect(page.locator("#forecast-result-period")).toHaveText("Latina · August 2026");
+});
+
 test("case history is required and invalid edits clear a previous prediction", async ({ page }) => {
   await openForecast(page);
   await page.locator("#forecast-area-select").selectOption("ITI44");

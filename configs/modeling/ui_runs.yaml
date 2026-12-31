@@ -1,0 +1,12 @@
+# Saved point and quantile models selected for the UI, by forecast horizon.
+# Large model artifacts live in ignored outputs/train/ui_imports/.
+runs:
+  1:
+    point: outputs/train/ui_imports/17-22-52_best_h1_with_val
+    quantile: outputs/train/ui_imports/19-15-21_best_h1_with_val_quantile
+  2:
+    point: outputs/train/ui_imports/17-34-25_best_h2_with_val
+    quantile: outputs/train/ui_imports/19-17-32_best_h2_with_val_quantile
+  3:
+    point: outputs/train/ui_imports/17-36-18_best_h3_with_val
+    quantile: outputs/train/ui_imports/19-21-10_best_h3_with_val_quantile

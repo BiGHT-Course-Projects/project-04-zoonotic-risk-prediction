@@ -125,12 +125,16 @@
   z-index: 2;
 }
 
-.year-control > i:first-of-type {
+.year-control > i[data-icon="calendar"] {
   left: 11px;
 }
 
-.year-control > i:last-of-type {
+.year-control > i[data-icon="chevron-down"] {
   right: 11px;
+}
+
+#map-horizon {
+  padding-left: 12px;
 }
 
 .year-control:hover {

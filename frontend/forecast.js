@@ -42,6 +42,7 @@ import {
   let pendingTemplate;
   let requestVersion = 0;
   let loading = false;
+  let loadingHorizon = false;
   let scope = "region";
   let activeMonth = "";
   let areas = [];
@@ -164,7 +165,9 @@ import {
   }
 
   function unavailableReason() {
-    if (horizonPicker.value !== "1") return "The saved model supports one month ahead.";
+    if (loadingHorizon) return "Loading available forecast periods…";
+    if (!(options?.horizons || [1]).includes(Number(horizonPicker.value)))
+      return "Saved model features are unavailable for this horizon.";
     if (!activeMonth) return "Select an observation month above to enter data.";
     if (!options?.observation_months.includes(activeMonth))
       return "Saved public features are unavailable for this observation month. Choose a month in the available range.";
@@ -409,6 +412,20 @@ import {
     selectArea(selections[scope]);
   }
 
+  function updateAvailablePeriods() {
+    for (const option of horizonPicker.options) {
+      const supported = (options.horizons || [1]).includes(Number(option.value));
+      option.disabled = !supported;
+      option.textContent = `${option.value} ${option.value === "1" ? "month" : "months"} ahead${supported ? "" : " · feature data needed"}`;
+    }
+    const months = options.observation_months;
+    if (!months.length) throw new Error("No saved forecast features are available.");
+    monthPicker.min = months[0];
+    monthPicker.max = months.at(-1);
+    byId("forecast-data-note").textContent =
+      `Uses saved public features for the selected month. Available observations: ${ForecastPeriods.from(months[0], 1).origin}–${ForecastPeriods.from(months.at(-1), 1).origin}. Monthly API refresh is not connected.`;
+  }
+
   async function loadMap() {
     if (metadata || loading) return;
     loading = true;
@@ -426,12 +443,7 @@ import {
       regionCountries.clear();
       for (const [country, ids] of Object.entries(options.country_regions ?? {}))
         for (const id of ids) regionCountries.set(id, country);
-      const months = options.observation_months;
-      if (!months.length) throw new Error("No saved forecast features are available.");
-      monthPicker.min = months[0];
-      monthPicker.max = months.at(-1);
-      byId("forecast-data-note").textContent =
-        `Uses saved public features for the selected month. Available observations: ${ForecastPeriods.from(months[0], 1).origin}–${ForecastPeriods.from(months.at(-1), 1).origin}. Monthly API refresh is not connected.`;
+      updateAvailablePeriods();
       const metadataNames = new Map(names.regions.map((region) => [region.id, region]));
       const regions = [];
       for (const [index, feature] of boundaries.features.entries()) {
@@ -586,7 +598,38 @@ import {
   }
   form.addEventListener("input", saveDraft);
   form.addEventListener("change", saveDraft);
-  horizonPicker.addEventListener("change", () => selectArea(selected?.id));
+  horizonPicker.addEventListener("change", async () => {
+    cancelPrediction();
+    pendingTemplate?.abort();
+    pendingTemplate = undefined;
+    const previousHorizon = options.horizon ?? 1;
+    let failure;
+    loadingHorizon = true;
+    horizonPicker.disabled = true;
+    selectArea(selected?.id);
+    try {
+      const query = new URLSearchParams({ horizon: horizonPicker.value });
+      options = await fetchTrainingJSON(`/api/forecast-options?${query}`);
+      updateAvailablePeriods();
+      for (const [key, draft] of drafts) {
+        if (key.startsWith("country:")) {
+          draft.pendingCsv = false;
+          draft.csvFile = undefined;
+        }
+      }
+    } catch (error) {
+      horizonPicker.value = String(previousHorizon);
+      failure = error.message;
+    } finally {
+      loadingHorizon = false;
+      horizonPicker.disabled = false;
+      selectArea(selected?.id);
+      if (failure) {
+        byId("forecast-error").textContent = failure;
+        byId("forecast-error").hidden = false;
+      }
+    }
+  });
   form.addEventListener("reset", (event) => {
     event.preventDefault();
     cancelPrediction();
@@ -735,9 +778,7 @@ import {
   }
 
   function countryCsvFromDrafts(country) {
-    const [year, month] = activeMonth.split("-").map(Number);
-    const targetYear = year + (month === 12 ? 1 : 0);
-    const targetMonth = String((month % 12) + 1).padStart(2, "0");
+    const periods = ForecastPeriods.from(activeMonth, horizonPicker.value);
     const rows = [
       [
         "country_code",
@@ -757,8 +798,8 @@ import {
         id,
         regionNames.get(id) || id,
         activeMonth,
-        `${targetYear}-${targetMonth}`,
-        `${targetYear - 1}-${targetMonth}`,
+        periods.targetMonth,
+        periods.historyMonth,
         caseCount(draft.current_human_count),
         caseCount(draft.histories[horizonPicker.value]),
       ]);
@@ -775,7 +816,11 @@ import {
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     renderResult();
     try {
-      const query = new URLSearchParams({ country, observation_month: month });
+      const query = new URLSearchParams({
+        country,
+        observation_month: month,
+        horizon: horizonPicker.value,
+      });
       const response = await fetch(`/api/forecast-template?${query}`, {
         signal: controller.signal,
       });

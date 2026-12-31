@@ -8,7 +8,11 @@ repos:
       - id: check-toml
       - id: check-merge-conflict
       - id: check-added-large-files
-        exclude: ^frontend/assets/(country-boundaries-01m\.geojson\.gz|tutorial\.mp4)$
+        exclude: ^frontend/assets/(country-boundaries-01m\.geojson\.gz|tutorial\.mp4|pages/.*\.json\.gz)$
+      - id: check-added-large-files
+        name: check static map snapshot size
+        files: ^frontend/assets/pages/.*\.json\.gz$
+        args: [--maxkb=10240]
       - id: check-added-large-files
         name: check detailed country map asset size
         files: ^frontend/assets/country-boundaries-01m\.geojson\.gz$

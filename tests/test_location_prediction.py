@@ -183,3 +183,47 @@ def test_explicit_run_cannot_silently_use_the_wrong_horizon(tmp_path, form_paylo
     form_payload["horizon"] = 2
     with pytest.raises(ValueError, match="does not match"):
         predict_location(form_payload, tmp_path)
+
+
+def test_shap_contributions_match_predictions_and_reject_mismatch():
+    from zoonotic_risk_prediction.models.location_prediction import (
+        prediction_explanations,
+    )
+
+    features = np.array([[0.0, 1.0], [1.0, 0.0], [2.0, 2.0], [3.0, 1.0]])
+    model = XGBRegressor(n_estimators=4, max_depth=2, n_jobs=1)
+    model.fit(features, np.array([0.0, 1.0, 3.0, 4.0]))
+    predictions = model.predict(features)
+    explanations = prediction_explanations(
+        model, features, ["first", "second"], predictions
+    )
+    assert all(
+        explanation is not None
+        and {row["feature"] for row in explanation} == {"first", "second"}
+        for explanation in explanations
+    )
+    assert (
+        prediction_explanations(model, features[:1], ["first", "second"], [999])[0]
+        is None
+    )
+
+
+def test_prediction_intervals_align_features_and_validate_bounds(monkeypatch, tmp_path):
+    from zoonotic_risk_prediction.models import location_prediction as location
+
+    class QuantileModel:
+        def predict(self, matrix):
+            np.testing.assert_array_equal(matrix, [[2, 1], [4, 3]])
+            return np.array([[8, 5, -2], [np.nan, 1, 3]])
+
+    monkeypatch.setattr(
+        location, "load_interval_model", lambda *_: (QuantileModel(), ["b", "a"])
+    )
+    intervals = location.prediction_intervals(
+        tmp_path, 1, np.array([[1, 2], [3, 4]]), ["a", "b"]
+    )
+    assert intervals == [{"lower": 0, "upper": 8}, None]
+    monkeypatch.setattr(location, "load_interval_model", lambda *_: None)
+    assert location.prediction_intervals(
+        tmp_path, 1, np.array([[1, 2]]), ["a", "b"]
+    ) == [None]

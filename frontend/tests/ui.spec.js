@@ -312,6 +312,9 @@ test("one missing field blocks a preview and editing clears the result", async (
   await page.locator("#feature-sp").fill("1013");
   await page.getByRole("button", { name: "Predict cases", exact: true }).click();
   await expect(page.locator("#preview-cases")).toHaveText("6.5");
+  await expect(page.locator("#preview-interval strong")).toHaveText("1–9 cases");
+  await expect(page.locator("#preview-status")).toHaveText("Prediction calculated: 6.5 cases.");
+  await expect(page.locator("#preview-cases")).toHaveAttribute("data-case-level", "some");
   await expect(page.locator("#preview-cases-note")).toContainText("Weighted XGBoost");
   await expect(page.locator("#preview-risk")).toHaveCount(0);
   await expect(page.locator("#preview-period")).toHaveText("January 2027 · 1 month ahead");
@@ -320,6 +323,7 @@ test("one missing field blocks a preview and editing clears the result", async (
   );
   await page.locator("#feature-sp").fill("1012");
   await expect(page.locator("#preview-cases")).toHaveText("—");
+  await expect(page.locator("#preview-cases")).not.toHaveAttribute("data-case-level");
 });
 
 test("observation status controls all species counts and rejects zero when observed", async ({
@@ -362,9 +366,9 @@ test("whitespace and out-of-range values are rejected", async ({ page }) => {
   await expect(page.locator("#feature-tcc")).toBeFocused();
   await expect(page.locator("#preview-cases")).toHaveText("—");
   await page.locator("#feature-tcc").fill("40");
-  await page.locator("#location-month").fill("10000-01");
+  await page.locator("#location-year").fill("10000");
   await page.getByRole("button", { name: "Predict cases", exact: true }).click();
-  await expect(page.locator("#location-month")).toBeFocused();
+  await expect(page.locator("#location-year")).toBeFocused();
   await expect(page.locator("#preview-cases")).toHaveText("—");
 });
 
@@ -420,7 +424,7 @@ test.describe("without training data", () => {
     await expect(page.locator("#forecast-map-message")).toBeHidden();
     await page.locator("#forecast-area-select").selectOption("ITI44");
     await expect(page.locator("#forecast-area-title")).toHaveText("Latina");
-    await page.locator("#forecast-month").fill("2026-06");
+    await page.locator("#forecast-month").selectOption("2026-06");
     await page.locator("#forecast-current-cases").fill("12");
     await page.locator("#forecast-history-cases").fill("8");
     await page.locator("#forecast-submit").click();
@@ -651,4 +655,275 @@ test("map horizons switch prediction and interval runs while preserving the sele
       `${horizon}–${horizon + 5} cases`,
     );
   }
+});
+
+test("other location uses the main map SHAP chart", async ({ page }) => {
+  await page.route("**/api/predict-location", (route) =>
+    route.fulfill({
+      json: {
+        predicted_cases: 6.5,
+        weighted: true,
+        shap_top5: [
+          { feature: "tcc", value: -0.5 },
+          { feature: "current_human_count", value: 2 },
+        ],
+      },
+    }),
+  );
+  await completeLocation(page);
+  await page.locator('#location-form button[type="submit"]').click();
+  const chart = page.locator("#preview-shap");
+  await expect(chart.locator(".shap-row").first()).toContainText("Current human cases");
+  await expect(chart.locator(".shap-row").nth(1)).toContainText("Cloud cover");
+  await expect(chart.locator(".shap-track")).toHaveCount(2);
+  await expect(chart.locator(".shap-row strong").first()).toHaveCSS("font-size", "12px");
+});
+
+test("map data loads without the newer AbortSignal timeout method", async ({ page }) => {
+  await page.addInitScript(() => {
+    AbortSignal.timeout = undefined;
+  });
+  await page.reload();
+  await expect(page.locator("#startup-screen")).toBeHidden();
+  await expect(page.locator('[data-raw-region="ITI44"]')).toBeAttached();
+  await page.locator("#forecast-view-button").click();
+  await expect(page.locator("#forecast-area-select")).toBeEnabled();
+});
+
+test("mobile location form controls remain legible without Safari focus zoom", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile");
+  await page.locator("#location-view-button").click();
+  await expect(page.locator("#location-year")).toHaveCSS("font-size", "16px");
+  await expect(page.locator("#location-month-select")).toHaveCSS("font-size", "16px");
+});
+
+test("Europe map regions can be selected with the keyboard without disturbing search", async ({
+  page,
+}) => {
+  await expect(page.locator("#startup-screen")).toBeHidden();
+  const map = page.locator("#raw-boundary-map");
+  const selected = map.locator('[aria-pressed="true"]');
+  await expect(selected).toHaveCount(1);
+  await expect(map.locator('[tabindex="0"]')).toHaveCount(1);
+  await map.focus();
+  await page.keyboard.press("ArrowRight");
+  const focusedId = await page.evaluate(() => document.activeElement.dataset.rawRegion);
+  expect(focusedId).toBeTruthy();
+  const focusedRegion = map.locator(`[data-raw-region="${focusedId}"]`);
+  await expect(focusedRegion).toHaveAttribute("tabindex", "0");
+  await expect(map.locator('[tabindex="0"]')).toHaveCount(1);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(focusedRegion).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(map.locator(`[data-raw-region="${focusedId}"]`)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.locator("#region-search-input").fill("Paris");
+  await page.keyboard.press("Escape");
+  await expect(map.locator(`[data-raw-region="${focusedId}"]`)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.locator("#location-view-button").click();
+  await page.keyboard.press("Escape");
+  await page.locator("#map-view-button").click();
+  await expect(map.locator(`[data-raw-region="${focusedId}"]`)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
+test("map download timeouts show a useful message and can be retried", async ({ page }) => {
+  await expect(page.locator("#startup-screen")).toBeHidden();
+  let requests = 0;
+  await page.route("**/assets/map-data.json.gz", async (route) => {
+    if (requests++ > 0) return route.fallback();
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    await route.fulfill({ json: { regions: [] } }).catch(() => {});
+  });
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("timeout-test-ran")) return;
+    sessionStorage.setItem("timeout-test-ran", "yes");
+    const schedule = window.setTimeout;
+    window.setTimeout = (callback, delay, ...args) =>
+      schedule(callback, delay === 60000 ? 400 : delay, ...args);
+  });
+  await page.reload();
+  await expect(page.locator("#startup-message")).toContainText("request took too long");
+  await expect(page.locator("#startup-retry")).toBeVisible();
+  await page.locator("#startup-retry").click();
+  await expect(page.locator("#startup-screen")).toBeHidden();
+  await expect(page.locator('[data-raw-region="ITI44"]')).toBeAttached();
+});
+
+test("dragging either map pans it without changing its zoom", async ({ page }) => {
+  await expect(page.locator("#startup-screen")).toBeHidden();
+  for (const [view, mapId, resetId] of [
+    ["map", "#raw-boundary-map", "#raw-reset-view"],
+    ["forecast", "#forecast-map", "#forecast-map-reset"],
+  ]) {
+    await page.locator(`#${view}-view-button`).click();
+    if (view === "forecast") await expect(page.locator("#forecast-map-message")).toBeHidden();
+    const map = page.locator(mapId);
+    await map.scrollIntoViewIfNeeded();
+    const initial = (await map.getAttribute("viewBox")).split(" ").map(Number);
+    const box = await map.boundingBox();
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y + 30, { steps: 4 });
+    await page.mouse.up();
+    const panned = (await map.getAttribute("viewBox")).split(" ").map(Number);
+    expect(panned[0]).not.toBeCloseTo(initial[0]);
+    expect(panned[1]).not.toBeCloseTo(initial[1]);
+    expect(panned[2]).toBeCloseTo(initial[2]);
+    expect(panned[3]).toBeCloseTo(initial[3]);
+    await page.locator(resetId).click();
+    const restored = (await map.getAttribute("viewBox")).split(" ").map(Number);
+    restored.forEach((value, index) => expect(value).toBeCloseTo(initial[index]));
+  }
+});
+
+test("two-finger pinch zooms the Europe map without selecting a region", async ({ page }) => {
+  await expect(page.locator("#startup-screen")).toBeHidden();
+  const map = page.locator("#raw-boundary-map");
+  await map.scrollIntoViewIfNeeded();
+  const box = await map.boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const point = (id, x, y) => ({ id, x, y });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  const before = (await map.getAttribute("viewBox")).split(" ").map(Number);
+  const selected = await page.locator(".raw-boundary.selected").getAttribute("data-raw-region");
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [point(1, x - 30, y)],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [point(1, x - 30, y), point(2, x + 30, y)],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [point(1, x - 65, y), point(2, x + 65, y)],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [point(1, x - 65, y)],
+  });
+  const zoomed = (await map.getAttribute("viewBox")).split(" ").map(Number);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [point(2, x + 95, y)],
+  });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  const panned = (await map.getAttribute("viewBox")).split(" ").map(Number);
+  expect(zoomed[2]).toBeLessThan(before[2]);
+  expect(panned[0]).not.toBeCloseTo(zoomed[0]);
+  expect(panned[2]).toBeCloseTo(zoomed[2]);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [point(3, x - 65, y)],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [point(3, x - 65, y), point(4, x + 65, y)],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [point(3, x - 30, y), point(4, x + 30, y)],
+  });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  const zoomedOut = (await map.getAttribute("viewBox")).split(" ").map(Number);
+  expect(zoomedOut[2]).toBeGreaterThan(panned[2]);
+  await expect(page.locator(".raw-boundary.selected")).toHaveAttribute("data-raw-region", selected);
+});
+
+test("preprojected map paths load only with the matching projection", async ({ page }) => {
+  let projectionScale = 650;
+  const path = "M0,-500L10,-500L10,-510L0,-510L0,-500Z";
+  await page.route("**/assets/NUTS_RG_01M_2021_4326_LEVL_3.geojson", (route) =>
+    route.fulfill({
+      json: {
+        projection_scale: projectionScale,
+        features: [
+          { properties: { NUTS_ID: "ITI44", NUTS_NAME: "Latina", CNTR_CODE: "IT" }, path },
+        ],
+      },
+    }),
+  );
+  await page.reload();
+  await expect(page.locator("#startup-screen")).toBeHidden();
+  await expect(page.locator('[data-raw-region="ITI44"]')).toHaveAttribute("d", path);
+  projectionScale = 1;
+  await page.reload();
+  await expect(page.locator("#raw-map-loading")).toContainText("Map projection changed");
+});
+
+test("unsupported compressed map data produces a helpful message", async ({ page }) => {
+  const { gzipSync } = require("zlib");
+  await expect(page.locator("#startup-screen")).toBeHidden();
+  await page.route("**/assets/map-data.json.gz", (route) =>
+    route.fulfill({
+      body: gzipSync(JSON.stringify({ regions: [] })),
+      contentType: "application/gzip",
+    }),
+  );
+  await page.addInitScript(() => {
+    window.DecompressionStream = undefined;
+  });
+  await page.reload();
+  await expect(page.locator("#startup-message")).toHaveText(
+    "This browser cannot open compressed map data. Please update your browser.",
+  );
+});
+
+test("editing a location input prevents an old prediction from returning", async ({ page }) => {
+  let release, started, completed;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const requested = new Promise((resolve) => {
+    started = resolve;
+  });
+  const finished = new Promise((resolve) => {
+    completed = resolve;
+  });
+  await page.route("**/api/predict-location", async (route) => {
+    started();
+    await gate;
+    await route
+      .fulfill({ json: { predicted_cases: 999, shap_top5: [{ feature: "t2m", value: 50 }] } })
+      .catch(() => {});
+    completed();
+  });
+  await completeLocation(page);
+  await page.locator('#location-form button[type="submit"]').click();
+  await requested;
+  await page.locator("#feature-t2m").fill("26");
+  release();
+  await finished;
+  await expect(page.locator("#preview-cases")).toHaveText("—");
+  await expect(page.locator("#preview-shap")).toBeHidden();
+  await expect(page.locator('#location-form button[type="submit"]')).toBeEnabled();
+});
+
+test("location prediction displays a helpful message for a non-JSON server error", async ({
+  page,
+}) => {
+  await page.route("**/api/predict-location", (route) =>
+    route.fulfill({ status: 503, contentType: "text/html", body: "Server unavailable" }),
+  );
+  await completeLocation(page);
+  await page.locator('#location-form button[type="submit"]').click();
+  await expect(page.locator("#preview-status")).toHaveText(
+    "The prediction could not be calculated.",
+  );
+  await expect(page.locator("#preview-cases")).toHaveText("—");
 });

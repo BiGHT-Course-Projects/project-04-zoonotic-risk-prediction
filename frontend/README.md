@@ -67,8 +67,10 @@ extension replaces generated forecasts without duplicating them. Run it after
 
 Required columns: `nuts_id`, `year`. A `month` column enables monthly periods.
 Monthly outputs default to their latest available month, in prediction mode.
-Only one month's rows are sent to the browser at a time; the calendar loads other
-months on demand. Separate **Year** and **Month** menus select the period; the
+The local server sends one month's rows at a time; the calendar loads other
+months on demand. The GitHub Pages version downloads and caches snapshots by
+year and horizon, then selects the requested month in the browser. Separate
+**Year** and **Month** menus select the period; the
 month menu includes only available months for the selected year. The mode button
 switches between predictions and observed cases. Optional columns:
 
@@ -161,13 +163,14 @@ loaded or recomputed for the saved-run map.
 The shared selector contains **Europe map**, **Other location**, **Forecast
 with your data**, and **Tutorial**. It stays above page-specific controls; the
 model label, mode, and period controls belong to the Europe map view.
-`navigation.js` handles switching pages independently of the prediction forms.
+`shared/navigation.js` handles switching pages independently of the prediction forms.
 Both manual pages are independent of the selected training run.
 The Tutorial page plays the three-step walkthrough from `assets/tutorial.mp4`
 in a responsive 16:9 native video player, with playback, seeking, volume, and
-fullscreen controls. The MP4 contains H.264 video and AAC audio and works as a
-static asset, including on GitHub Pages. It loads on demand and pauses when users
-switch pages. Replace the MP4 and `assets/tutorial-poster.jpg` to update the video.
+fullscreen controls. The MP4 contains H.264 video and AAC audio. It loads on
+demand and pauses when users switch pages. Replace the MP4 and
+`assets/tutorial-poster.jpg` to update the video. The map-only GitHub Pages build
+does not include the tutorial.
 
 ## Other location prediction
 
@@ -215,6 +218,10 @@ observation month, enter current cases and the forecast month's case count one
 year earlier, then click **Predict cases**. The result is calculated by the
 model; no fixed preview or risk classification is shown.
 
+The observation-month dropdown lists only months with saved public features,
+grouped by year with the latest first. Changing horizons keeps the selected
+month when it is available; otherwise, select a month from the new list.
+
 The backend reads the public-feature table named by that model's saved config.
 It selects the exact region, origin month and target month for that horizon,
 replaces `current_human_count` and `human_count_lag_12` with your entries, and
@@ -246,7 +253,12 @@ batch prediction for all regions and sums their non-negative displayed estimates
 for the country total. The page shows the total and a regional results table,
 and offers **Download predictions CSV**. Uploaded inputs/results also become
 available in the NUTS3 forecast map/editor. No country total is substituted for
-regional inputs. Regional entries are the source for country totals, isolated by
+regional inputs. Switching to NUTS3 selects a region of the current country and
+shows its imported counts and prediction immediately. Returning to Whole country
+selects that region's parent country; the previously selected region is remembered.
+Importing another horizon retains the existing horizons' predictions when current
+case counts are unchanged. Changed current counts invalidate those older predictions.
+Regional entries are the source for country totals, isolated by
 observation month. Editing a NUTS3 count immediately updates the parent country's
 reported sum and invalidates its old forecast. Recalculation builds a fresh CSV
 from the current regional entries, so an older uploaded CSV cannot overwrite edits.
@@ -269,13 +281,20 @@ its result without another inference request. Reloading clears drafts/results.
 NUTS3 colors use the first map's exclusive upper cutoffs: 1, 5, and 10.
 Country cutoffs remain **10×** the regional cutoffs: `[0, 10)`, `[10, 50)`,
 `[50, 100)`, and `[100, ∞)`, labeled `0–9`, `10–49`, `50–99`, and `100+`.
-Country colors use summed counts, with no averaging or
-normalization. The legend switches with the geographic scope. Partial national
-sums and count coverage appear in details; country colors require a count for
-every NUTS3 region, so missing regions are never silently counted as zero.
-These are display classes for case counts. A separate outline marks areas with
-a current calculated prediction. The map uses
-detailed NUTS boundaries and supports keyboard selection, panning and zooming.
+Country colors use summed predictions, with no averaging or normalization. The
+map shows predictions only. Missing or invalidated forecasts are gray; reported
+counts remain available in the editor. After a country prediction, use **View
+NUTS3 regions on map** to inspect regional predictions and edit their inputs.
+Individual region forecasts and manual location predictions show their top five
+SHAP contributions where available. These explain the raw model estimate, before
+any zero clipping, and do not establish causality. The map uses detailed NUTS
+boundaries and supports keyboard selection, panning and zooming.
+
+Manual location predictions and individual NUTS3 forecasts also show the 90%
+prediction interval when the paired quantile model and matching features are
+available. For a country upload, intervals belong to the individual regional
+predictions; no country-total interval is calculated. The bounds come from a
+separate model, so the point prediction can lie outside them.
 Country boundaries can be regenerated with:
 
 ```bash
@@ -284,38 +303,60 @@ uv run python frontend/tools/prepare_country_boundaries.py
 
 ## Frontend development checks
 
-Shared typography, layout, and navigation live in `styles.css`; map-specific
-styles are split between `map.css` (geometry and legend), `map-controls.css`
-(period and mode controls), `region-panel.css` (region details, intervals, SHAP
-and search), and `map-loading.css` (startup and loading states). The location form
-lives in `location.css`, area selection and case entry in `forecast.css`, and the
-tutorial player in `video.css`.
+The frontend is organized by feature:
+
+- `map/`: the Europe map, its controls, and the selected-region panel.
+- `forecast/`: forecasts using historical data and the shared forecast periods.
+- `location/`: the manual prediction form.
+- `shared/`: common data, navigation, presentation helpers, and base styles.
+- `tutorial/`: tutorial styling; `assets/`, `tests/`, and `tools/` hold data and development resources.
+
+Shared typography, layout, and navigation live in `shared/styles.css`; map-specific
+styles are split between `map/map.css` (geometry and legend), `map/map-controls.css`
+(period and mode controls), `map/region-panel.css` (region details, intervals, SHAP
+and search), and `map/map-loading.css` (startup and loading states). The location form
+lives in `location/location.css`, area selection and case entry in `forecast/forecast.css`, and the
+tutorial player in `tutorial/video.css`.
 Each file keeps its responsive rules together, with one base definition per
 selector instead of successive overrides. The location form uses display units, converted by its prediction helper; the
 forecast page uses the feature table’s existing training units.
 
-Browser scripts use native ES modules with explicit imports. `app.js` keeps the
-Europe map's state and period selection private; `map-loader.js` draws regions,
-`map-navigation.js` handles pan/zoom/centering, `region-search.js` handles search,
-and `region-panel.js` renders the selected region. Shared map settings live in
-`map-config.js`, and both maps use the projection in `map-geometry.js`.
+Browser scripts use native ES modules with explicit imports. `map/app.js` keeps the
+Europe map's state and period selection private; `map/map-loader.js` draws regions,
+`map/map-navigation.js` handles pan/zoom/centering, `map/region-search.js` handles search,
+and `map/region-panel.js` renders the selected region. `forecast/forecast.js` handles the
+forecast page's controls and requests; `forecast/forecast-drafts.js` contains the shared
+validation, country aggregation, CSV serialization, and response checks for in-memory regional drafts.
+`location/location-preview.js` builds and submits the manual form. Shared map settings
+live in `map/map-config.js`, and both maps use the projection and zoom calculations
+in `map/map-geometry.js`. `shared/data.js` caches map downloads and handles API responses
+and read timeouts; `shared/ui.js` contains shared presentation helpers, including SHAP
+labels and bars.
 Observed counts are normalized from the API's `target` field to `observed` in UI state.
 
+Both maps support keyboard selection: focus a map, use the arrow keys to move
+between areas, then press Enter or Space. The Europe map also supports searching
+by region name or NUTS code, touch dragging, and two-finger pinch zoom.
+The compressed map assets require browser support
+for the standard `DecompressionStream` API; without it, the map cannot load.
+
 `assets/map-data.json.gz` contains only region IDs, labels and country names.
-Detailed geometry comes from the NUTS GeoJSON and is projected in the browser;
-there are no duplicate precomputed paths or mock prediction CSVs. Regenerate the
-label asset from the shared NUTS reference with:
+The full local website projects the detailed NUTS GeoJSON in the browser. The
+Pages version uses separate simplified boundaries, with precomputed paths for
+phones. Regenerate the label asset from the shared NUTS reference with:
 
 ```bash
 uv run python frontend/tools/prepare_map.py
 ```
 
-From `frontend/`, install development tools and run the checks:
+The frontend development checks require Node.js 24 or newer. From `frontend/`,
+install development tools and run the checks:
 
 ```bash
 npm ci
 npx playwright install chromium
 npm run format:check
+npm run lint
 npm test
 ```
 
@@ -324,7 +365,28 @@ installation can be used with `PLAYWRIGHT_CHANNEL=chrome npm test`.
 
 The browser suite runs at desktop and mobile widths. It covers stable navigation,
 required fields, numeric bounds, animal status/count consistency, reset behavior,
-keyboard focus, and the form working without training data. Tests use small
+keyboard navigation, timeout recovery, draft validation, and forms working without training data. Tests use small
 fixture responses and a temporary static server on port 4185, so no real datasets
 or saved models are required. GitHub Actions runs these checks separately from
 the Python pipeline tests.
+
+### GitHub Pages map
+
+The Pages build publishes the Europe map only, using saved snapshots; it does not
+run predictions or support the other views. To refresh its data on a machine with
+the configured runs and NUTS boundaries, run `./.venv/bin/python scripts/pages.py export` from the repository root and commit `frontend/assets/pages/`. To preview,
+run `python scripts/pages.py build /tmp/wnv-pages` and serve that directory with
+`python -m http.server --directory /tmp/wnv-pages 8000`.
+
+The Pages map uses simplified NUTS boundaries to reduce loading and drawing time,
+with a lighter version for phones. Shared edges are simplified together; all
+regions and island components are retained, though the shapes are approximate.
+Phone paths are projected in advance to reduce downloads and browser work. To regenerate these assets, run
+`./.venv/bin/python scripts/pages.py boundaries`.
+The full local website continues to use the detailed boundaries.
+
+After committing and pushing these files, select **GitHub Actions** as the Pages
+source in the repository settings. The Pages workflow runs on pushes to `main`
+(or can be started manually). The snapshots include derived data; review
+`data/DATASET_LICENSE.md` and `data/data-provenance.md` before publishing, including
+the non-commercial restrictions and attribution requirements of the GBIF data.

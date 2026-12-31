@@ -1,0 +1,319 @@
+/* Shared typography, layout, and navigation. */
+
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700&family=Space+Grotesk:wght@400;500;600;700&display=swap");
+
+:root {
+  color-scheme: dark;
+  --bg: #080e19;
+  --card: #0d1523;
+  --line: #1b2b3e;
+  --text: #e4edf8;
+  --cyan: #4acbff;
+  --font-display: "Space Grotesk", sans-serif;
+  --control-border: #355066;
+  --focus-accent: #62d4ec;
+  --font: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+/* A shared palette keeps reported case counts identical across both maps. */
+[data-case-level="zero"] {
+  --case-rank: #8bb2c5;
+  --case-fill: #254655;
+  --case-stroke: #53717f;
+}
+[data-case-level="few"] {
+  --case-rank: var(--case-stroke);
+  --case-fill: #a89f72;
+  --case-stroke: #cec18a;
+}
+[data-case-level="some"] {
+  --case-rank: var(--case-stroke);
+  --case-fill: #bf9156;
+  --case-stroke: #deb378;
+}
+[data-case-level="most"] {
+  --case-rank: var(--case-stroke);
+  --case-fill: #b94e65;
+  --case-stroke: #e88496;
+}
+[data-case-level="missing"] {
+  --case-fill: #162635;
+  --case-stroke: #354758;
+}
+
+/* Prediction numbers share the map's readable rank colours. */
+#preview-cases[data-case-level],
+#forecast-result-cases[data-case-level] {
+  color: var(--case-rank);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+body {
+  margin: 0;
+  background: radial-gradient(ellipse at 65% -20%, #11213b 0, transparent 52%), var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+select {
+  font: inherit;
+}
+
+button,
+a,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  cursor: pointer;
+  color: inherit;
+  border: 0;
+  background: none;
+  transition:
+    background 0.18s,
+    color 0.18s,
+    border-color 0.18s,
+    transform 0.18s;
+}
+
+button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+svg {
+  display: block;
+}
+
+button svg,
+i svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+i {
+  display: inline-flex;
+  font-style: normal;
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+svg:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 4px;
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.tiny-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #5bcca9;
+  flex: none;
+}
+
+main {
+  margin: auto;
+  padding: 20px;
+  max-width: none;
+}
+
+.blue {
+  background: var(--cyan);
+  box-shadow: 0 0 8px #49cbff33;
+}
+
+select option {
+  background: #101d2e;
+  color: #d8e8f6;
+}
+
+.map-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px 17px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.map-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.map-title h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 550;
+  letter-spacing: 0.2px;
+}
+
+.map-title h1 span {
+  margin-left: 9px;
+  color: #6c8599;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.partner-logos {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding-right: 18px;
+  margin-right: 4px;
+  border-right: 1px solid #2b3d50;
+  flex-shrink: 0;
+}
+
+.light-logo-frame {
+  position: relative;
+  display: block;
+  width: 76px;
+  height: 25px;
+  overflow: hidden;
+}
+
+.light-logo-frame img {
+  position: absolute;
+  width: 160px;
+  height: auto;
+  max-width: none;
+  left: -1.6px;
+  top: -25.5px;
+  mix-blend-mode: screen;
+  filter: invert(1) hue-rotate(180deg);
+}
+
+.who-logo {
+  width: 101px;
+  height: 31px;
+  object-fit: contain;
+}
+
+.workspace-nav {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 24px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 20px;
+}
+
+.workspace-nav button {
+  position: relative;
+  padding: 4px 2px 15px;
+  font-size: 13px;
+  color: #91a6ba;
+}
+
+.workspace-nav button:hover {
+  color: var(--text);
+}
+
+.workspace-nav button[aria-pressed="true"] {
+  color: var(--cyan);
+}
+
+.workspace-nav button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--cyan);
+}
+
+@media (max-width: 650px) {
+  main {
+    padding: 10px;
+  }
+
+  .map-topbar {
+    flex-wrap: wrap;
+    padding-bottom: 13px;
+  }
+
+  .map-title h1 {
+    font-size: 14px;
+  }
+
+  .partner-logos {
+    gap: 10px;
+    padding-right: 12px;
+    margin-right: 0;
+  }
+
+  .who-logo {
+    width: 83px;
+    height: 27px;
+  }
+
+  .map-title {
+    gap: 10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .workspace-nav {
+    column-gap: 14px;
+    margin-bottom: 16px;
+  }
+
+  .workspace-nav button {
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.manual-shap h3 {
+  margin: 0 0 14px;
+  color: #d8edf7;
+  font-size: 13px;
+  font-weight: 500;
+}

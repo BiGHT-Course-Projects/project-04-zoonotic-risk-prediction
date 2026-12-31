@@ -250,7 +250,7 @@ def test_country_template_has_every_official_region_with_blank_case_counts(
 
 @pytest.mark.parametrize("delimiter", [",", ";"])
 def test_country_batch_aligns_all_rows_preserves_units_and_sums_regional_predictions(
-    saved_country, delimiter
+    saved_country, delimiter, monkeypatch
 ):
     run, source, model, _ = saved_country
     original = source.read_bytes()
@@ -262,10 +262,20 @@ def test_country_batch_aligns_all_rows_preserves_units_and_sums_regional_predict
         "horizon": 1,
         "csv": "\ufeff" + encode_rows(list(reversed(rows)), delimiter),
     }
+    monkeypatch.setattr(
+        forecast,
+        "prediction_intervals",
+        lambda *_: [{"lower": 1, "upper": 8}, {"lower": 0, "upper": 2}],
+    )
     result = forecast.predict_country(payload, run)
     assert result["region_count"] == 2
     assert [r["nuts_id"] for r in result["regions"]] == ["ITI44", "ITI45"]
     assert [r["predicted_cases"] for r in result["regions"]] == [6, 0]
+    assert [r["prediction_interval"] for r in result["regions"]] == [
+        {"lower": 1, "upper": 8},
+        {"lower": 0, "upper": 2},
+    ]
+    assert "prediction_interval" not in result
     assert result["predicted_cases"] == 6
     np.testing.assert_allclose(
         model.matrix, [[5.5, 4, 299, 2, np.nan], [5.5, 0, 275, 0, 1]], equal_nan=True

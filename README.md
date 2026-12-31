@@ -43,7 +43,7 @@ Choose one of the following paths:
 | --- | --- | --- |
 | Run preprocessing and training | The complete `data/` folder from the shared Drive | `uv run python src/zoonotic_risk_prediction/yearly_poc/preprocess.py`, then a training command below |
 | Train from prepared features | `data/preprocessed/features_yearly_poc_2022-2025_all.parquet` | A training command below |
-| Explore saved results in the UI | The `outputs/` folder from the shared Drive | `uv run python scripts/serve_ui.py` |
+| Explore saved results and make forecasts in the UI | The saved `outputs/`, NUTS reference boundaries, and the feature tables needed by the selected models | `uv run python scripts/serve_ui.py` |
 
 The shared [Google Drive](https://drive.google.com/drive/folders/1SYI5jADU5gGT13S-1DZ5K5SZOdUq2bZ1?usp=drive_link)
 contains the required `data/` and evaluation `outputs/` folders. Preserve their
@@ -77,9 +77,15 @@ Start the local server:
 uv run python scripts/serve_ui.py
 ```
 
-Open <http://127.0.0.1:4173/>. The interface discovers saved runs under
-`outputs/train/` and displays their predictions; it does not train a model or
-generate a new forecast. See the [UI guide](frontend/README.md) for details.
+Open <http://127.0.0.1:4173/>. The Europe map displays saved predictions from
+`outputs/train/`. **Other location** and **Forecast with your data** use saved
+models to calculate new forecasts when their required artifacts and inputs are
+available. They do not retrain the models. See the [UI guide](frontend/README.md)
+for the required files and setup.
+
+The Europe map is also prepared for GitHub Pages as a static site using saved
+snapshots. It does not include the live forecast forms. See the [Pages setup](frontend/README.md#github-pages-map)
+for preview and deployment instructions.
 
 ## Development Checks
 
@@ -96,16 +102,6 @@ uv run pytest
 
 `pre-commit install --install-hooks` is needed once per clone to install the
 Git hook.
-
-## Risk Map UI Prototype
-
-Run the standalone map interface from the repository root:
-
-```bash
-.venv/bin/python scripts/serve_ui.py
-```
-
-Open <http://127.0.0.1:4173/>. The interface uses real NUTS 2021 borders and predictions read directly from training runs. See [the frontend guide](frontend/README.md) for features, data sources, and implementation details.
 
 ## Documentation
 

@@ -10,18 +10,18 @@
     />
     <title>WNV Prediction</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="styles.css?v=review-01" />
-    <link rel="stylesheet" href="map.css?v=review-01" />
-    <link rel="stylesheet" href="map-controls.css?v=review-01" />
-    <link rel="stylesheet" href="region-panel.css?v=review-01" />
-    <link rel="stylesheet" href="map-loading.css?v=review-01" />
-    <link rel="stylesheet" href="location.css?v=review-01" />
-    <link rel="stylesheet" href="forecast.css?v=review-01" />
-    <link rel="stylesheet" href="video.css?v=tutorial-01" />
-    <script type="module" src="app.js?v=review-01"></script>
-    <script type="module" src="navigation.js?v=review-01"></script>
-    <script type="module" src="location-preview.js?v=review-01"></script>
-    <script type="module" src="forecast.js?v=review-01"></script>
+    <link rel="stylesheet" href="shared/styles.css?v=review-01" />
+    <link rel="stylesheet" href="map/map.css?v=mobile-05" />
+    <link rel="stylesheet" href="map/map-controls.css?v=review-01" />
+    <link rel="stylesheet" href="map/region-panel.css?v=review-01" />
+    <link rel="stylesheet" href="map/map-loading.css?v=review-01" />
+    <link rel="stylesheet" href="location/location.css?v=review-01" />
+    <link rel="stylesheet" href="forecast/forecast.css?v=review-01" />
+    <link rel="stylesheet" href="tutorial/video.css?v=tutorial-01" />
+    <script type="module" src="map/app.js?v=mobile-05"></script>
+    <script type="module" src="shared/navigation.js?v=review-01"></script>
+    <script type="module" src="location/location-preview.js?v=mobile-05"></script>
+    <script type="module" src="forecast/forecast.js?v=mobile-05"></script>
   </head>
   <body>
     <main id="main">
@@ -200,7 +200,9 @@
                 <span class="tiny-dot blue"></span>
                 <span id="raw-map-status">Waiting for source data…</span>
               </span>
-              <span>Scroll to zoom · Drag to explore</span>
+              <span>
+                Pinch or scroll to zoom · Drag to explore · Arrow keys to navigate · Enter to select
+              </span>
             </footer>
           </section>
 
@@ -218,8 +220,8 @@
             <span class="section-eyebrow">MANUAL PREDICTION</span>
             <h2 id="location-title">Explore another location</h2>
             <p>
-              Complete all fields to run the saved European XGBoost model. This model predicts one
-              month ahead.
+              Complete all fields to run the saved European XGBoost model for one, two, or three
+              months ahead.
             </p>
           </div>
           <span class="preview-tag">XGBoost</span>
@@ -259,16 +261,35 @@
                     required
                   />
                 </label>
-                <label class="feature-field" for="location-month">
-                  Observation month
+                <label class="feature-field" for="location-year">
+                  Observation year
                   <input
-                    id="location-month"
-                    name="observation_month"
-                    type="month"
-                    min="0001-01"
-                    max="9999-12"
+                    id="location-year"
+                    type="number"
+                    min="1"
+                    max="9998"
+                    step="1"
+                    placeholder="e.g. 2026"
                     required
                   />
+                </label>
+                <label class="feature-field" for="location-month-select">
+                  Observation month
+                  <select id="location-month-select" required>
+                    <option value="">Select month</option>
+                    <option value="01">January</option>
+                    <option value="02">February</option>
+                    <option value="03">March</option>
+                    <option value="04">April</option>
+                    <option value="05">May</option>
+                    <option value="06">June</option>
+                    <option value="07">July</option>
+                    <option value="08">August</option>
+                    <option value="09">September</option>
+                    <option value="10">October</option>
+                    <option value="11">November</option>
+                    <option value="12">December</option>
+                  </select>
                 </label>
                 <label class="feature-field" for="location-horizon">
                   Predict for
@@ -336,6 +357,8 @@
               <strong id="preview-cases">—</strong>
               <small id="preview-cases-note">Your model estimate will appear here.</small>
             </div>
+            <div id="preview-interval" hidden></div>
+            <div id="preview-shap" class="manual-shap" hidden></div>
             <p id="preview-status" class="preview-status" role="status">
               Complete every field, then predict cases for the selected period.
             </p>
@@ -363,15 +386,9 @@
           <div class="forecast-period-controls" role="group" aria-label="Forecast period">
             <label class="feature-field" for="forecast-month">
               Observation month
-              <input
-                id="forecast-month"
-                name="month"
-                form="forecast-form"
-                type="month"
-                min="0001-01"
-                max="9999-12"
-                required
-              />
+              <select id="forecast-month" name="month" form="forecast-form" required disabled>
+                <option value="">Loading available months…</option>
+              </select>
             </label>
             <label class="feature-field" for="forecast-horizon">
               Months ahead
@@ -448,13 +465,8 @@
             <div
               id="forecast-map-key"
               class="forecast-map-key"
-              aria-label="Reported case-count scale"
-            >
-              <span class="forecast-prediction-key">
-                <i aria-hidden="true"></i>
-                Prediction calculated
-              </span>
-            </div>
+              aria-label="Predicted case-count scale"
+            ></div>
             <div class="forecast-map-footer">
               <span id="forecast-map-status" role="status">
                 Choose an area to add your case data.
@@ -472,6 +484,47 @@
             <p id="forecast-edit-period" class="forecast-edit-period" role="status">
               Select an observation month above to enter data.
             </p>
+            <div id="forecast-result" class="forecast-result" role="status" hidden>
+              <span id="forecast-result-label">Predicted human cases</span>
+              <strong id="forecast-result-cases">—</strong>
+              <p id="forecast-result-period"></p>
+              <small id="forecast-result-note"></small>
+              <div id="forecast-interval" hidden></div>
+              <div id="forecast-shap" class="manual-shap" hidden></div>
+              <div id="forecast-country-results" class="forecast-country-results" hidden>
+                <button
+                  id="forecast-results-download"
+                  class="forecast-template-download"
+                  type="button"
+                >
+                  Download predictions CSV
+                </button>
+                <p>See predictions on the regional map and edit individual regions.</p>
+                <button id="forecast-show-regions" class="forecast-template-download" type="button">
+                  View NUTS3 regions on map
+                </button>
+                <details open>
+                  <summary id="forecast-country-results-title">Regional predictions</summary>
+                  <div
+                    class="forecast-results-table-wrap"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Regional prediction table"
+                  >
+                    <table>
+                      <thead>
+                        <tr>
+                          <th scope="col">NUTS3</th>
+                          <th scope="col">Region</th>
+                          <th scope="col">Predicted cases</th>
+                        </tr>
+                      </thead>
+                      <tbody id="forecast-country-results-body"></tbody>
+                    </table>
+                  </div>
+                </details>
+              </div>
+            </div>
             <section
               id="forecast-reported-total"
               class="forecast-reported-total"
@@ -563,41 +616,6 @@
               Select a month and an area, then complete all case-data fields. Use completed monthly
               totals.
             </p>
-            <div id="forecast-result" class="forecast-result" role="status" hidden>
-              <span id="forecast-result-label">Predicted human cases</span>
-              <strong id="forecast-result-cases">—</strong>
-              <p id="forecast-result-period"></p>
-              <small id="forecast-result-note"></small>
-              <div id="forecast-country-results" class="forecast-country-results" hidden>
-                <button
-                  id="forecast-results-download"
-                  class="forecast-template-download"
-                  type="button"
-                >
-                  Download predictions CSV
-                </button>
-                <details>
-                  <summary id="forecast-country-results-title">Regional predictions</summary>
-                  <div
-                    class="forecast-results-table-wrap"
-                    tabindex="0"
-                    role="region"
-                    aria-label="Regional prediction table"
-                  >
-                    <table>
-                      <thead>
-                        <tr>
-                          <th scope="col">NUTS3</th>
-                          <th scope="col">Region</th>
-                          <th scope="col">Predicted cases</th>
-                        </tr>
-                      </thead>
-                      <tbody id="forecast-country-results-body"></tbody>
-                    </table>
-                  </div>
-                </details>
-              </div>
-            </div>
           </aside>
         </div>
         <p class="forecast-attribution">

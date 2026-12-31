@@ -29,6 +29,9 @@ jobs:
       - name: Verify frontend formatting
         run: npm run format:check
 
+      - name: Check frontend JavaScript
+        run: npm run lint
+
       - name: Install browser for regression tests
         run: npx playwright install --with-deps chromium
 

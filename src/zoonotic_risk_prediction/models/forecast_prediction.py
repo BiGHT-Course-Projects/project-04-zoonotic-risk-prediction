@@ -19,6 +19,8 @@ from zoonotic_risk_prediction.models.location_prediction import (
     load_model,
     point_run,
     predict_cases,
+    prediction_explanations,
+    prediction_intervals,
     prediction_period,
 )
 
@@ -177,8 +179,15 @@ def predict_forecast(payload, run_directory=None):
         ),
         names,
     )
+    prediction = predict_cases(model, matrix, weighted, target, payload["horizon"])
     return {
-        **predict_cases(model, matrix, weighted, target, payload["horizon"]),
+        **prediction,
+        "prediction_interval": prediction_intervals(
+            run_directory, payload["horizon"], matrix, names
+        )[0],
+        "shap_top5": prediction_explanations(
+            model, matrix, names, [prediction["raw_prediction"]]
+        )[0],
         "nuts_id": region,
         "observation_month": payload["observation_month"],
         "feature_source": source.name,
@@ -324,20 +333,30 @@ def predict_country(payload, run_directory=None):
         .join(counts, on="nuts_id", how="left", validate="1:1")
         .sort("nuts_id")
     )
-    predictions = predict_regressor(model, prepared_matrix(rows, names))
+    matrix = prepared_matrix(rows, names)
+    predictions = predict_regressor(model, matrix)
     if not np.isfinite(predictions).all():
         raise ValueError("The model did not return finite regional predictions")
     processed = clip_point_predictions(predictions)
+    explanations = prediction_explanations(model, matrix, names, predictions)
+    intervals = prediction_intervals(run_directory, payload["horizon"], matrix, names)
     regions = [
         {
             **row,
             "nuts_name": country_roster(country)[row["nuts_id"]],
+            "shap_top5": explanation,
+            "prediction_interval": interval,
             "raw_prediction": float(raw),
             "predicted_cases": float(value),
             "clipped_to_zero": bool(raw < 0),
         }
-        for row, raw, value in zip(
-            counts.sort("nuts_id").to_dicts(), predictions, processed, strict=True
+        for row, raw, value, explanation, interval in zip(
+            counts.sort("nuts_id").to_dicts(),
+            predictions,
+            processed,
+            explanations,
+            intervals,
+            strict=True,
         )
     ]
     return {

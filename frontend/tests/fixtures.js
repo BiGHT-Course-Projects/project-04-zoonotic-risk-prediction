@@ -68,6 +68,7 @@ const test = base.extend({
       route.fulfill({
         json: {
           predicted_cases: 6.5,
+          prediction_interval: { lower: 1, upper: 9 },
           model: "XGBoost",
           weighted: true,
           horizon: 1,
@@ -92,6 +93,7 @@ const test = base.extend({
       return route.fulfill({
         json: {
           predicted_cases: 6.75,
+          prediction_interval: { lower: 2, upper: 10 },
           model: "XGBoost",
           weighted: true,
           horizon: 1,
@@ -130,8 +132,10 @@ const test = base.extend({
               current_human_count: 12,
               human_count_lag_12: 8,
               predicted_cases: 7.25,
+              prediction_interval: { lower: 3, upper: 11 },
               raw_prediction: 7.25,
               clipped_to_zero: false,
+              shap_top5: [{ feature: "tcc", value: -1.25 }],
             },
           ],
         },
@@ -160,7 +164,8 @@ async function completeLocation(page) {
   await page.locator("#location-view-button").click();
   await page.locator("#location-country").fill("Tanzania");
   await page.locator("#location-region").fill("Dar es Salaam");
-  await page.locator("#location-month").fill("2026-12");
+  await page.locator("#location-year").fill("2026");
+  await page.locator("#location-month-select").selectOption("12");
   await page.locator("#location-horizon").selectOption("1");
   const values = {
     current_human_count: "12",

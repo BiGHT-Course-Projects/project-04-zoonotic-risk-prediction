@@ -568,3 +568,92 @@ def test_zero_population_is_preserved_for_unavailable_ratio(saved_population_run
         *[pl.lit(0.0).alias(name) for name in server.POPULATION_FEATURES]
     ).write_parquet(source)
     assert server.read_run(point)["rows"][0]["population_total"] == 0.0
+
+
+def test_pages_boundaries_simplify_shared_edges_without_gaps(tmp_path, monkeypatch):
+    import gzip
+
+    import shapely
+    from shapely.geometry import shape
+
+    pages_spec = importlib.util.spec_from_file_location(
+        "pages", Path(__file__).resolve().parents[1] / "scripts" / "pages.py"
+    )
+    assert pages_spec and pages_spec.loader
+    pages = importlib.util.module_from_spec(pages_spec)
+    pages_spec.loader.exec_module(pages)
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    geometry = [
+        [[[0, 0], [1, 0], [1.000001, 0.5], [1, 1], [0, 1], [0, 0]]],
+        [[[1, 0], [2, 0], [2, 1], [1, 1], [1.000001, 0.5], [1, 0]]],
+    ]
+    features = [
+        {
+            "type": "Feature",
+            "properties": {
+                "NUTS_ID": str(index),
+                "NUTS_NAME": "Region",
+                "CNTR_CODE": "XX",
+            },
+            "geometry": {"type": "Polygon", "coordinates": coordinates},
+        }
+        for index, coordinates in enumerate(geometry)
+    ]
+    (assets / "NUTS_RG_01M_2021_4326_LEVL_3.geojson").write_text(
+        json.dumps({"type": "FeatureCollection", "features": features})
+    )
+    monkeypatch.setattr(pages, "FRONTEND", tmp_path)
+    monkeypatch.setattr(pages, "DATA", assets / "pages")
+    pages.export_boundaries()
+    for name in ("boundaries.json.gz", "boundaries-mobile-paths.json.gz"):
+        with gzip.open(assets / "pages" / name, "rt") as source:
+            data = json.load(source)
+        output = data["features"]
+        assert [item["properties"]["NUTS_ID"] for item in output] == ["0", "1"]
+        if name == "boundaries-mobile-paths.json.gz":
+            assert data["projection_scale"] == pages.MAP_SCALE
+            assert all(
+                item["path"].startswith("M") and item["path"].endswith("Z")
+                for item in output
+            )
+            assert all("geometry" not in item for item in output)
+            continue
+        simplified = [shape(item["geometry"]) for item in output]
+        assert shapely.coverage_is_valid(simplified)
+        assert sum(shapely.get_num_coordinates(item) for item in simplified) < sum(
+            shapely.get_num_coordinates(shape(item["geometry"])) for item in features
+        )
+
+
+def test_pages_build_adds_project_link_only_to_static_site(tmp_path, monkeypatch):
+    pages_spec = importlib.util.spec_from_file_location(
+        "pages", Path(__file__).resolve().parents[1] / "scripts" / "pages.py"
+    )
+    assert pages_spec and pages_spec.loader
+    pages = importlib.util.module_from_spec(pages_spec)
+    pages_spec.loader.exec_module(pages)
+    frontend = tmp_path / "frontend"
+    assets = frontend / "assets/pages"
+    assets.mkdir(parents=True)
+    for name in (
+        "runs.json.gz",
+        "boundaries.json.gz",
+        "boundaries-mobile-paths.json.gz",
+    ):
+        (assets / name).touch()
+    original = "<html><head></head><body><main><p>Map</p></main></body></html>"
+    (frontend / "index.html").write_text(original)
+    monkeypatch.setattr(pages, "FRONTEND", frontend)
+    monkeypatch.setattr(pages, "DATA", assets)
+    output = tmp_path / "site"
+    pages.build(output)
+    html = (output / "index.html").read_text()
+    assert 'class="pages-project-link"' in html
+    assert (
+        'href="https://github.com/BiGHT-Course-Projects/project-04-zoonotic-risk-prediction"'
+        in html
+    )
+    assert "to run the model yourself" in html
+    assert html.index('class="pages-project-link"') < html.index("</main>")
+    assert (frontend / "index.html").read_text() == original

@@ -44,13 +44,21 @@ Complete this file before using data. For each dataset, document:
 - **Processing:** mapped occurrence coordinates to NUTS3 regions using a coordinate mapping function, grouped records by NUTS3 region and month, and retained only observation counts.
 - **Limitations:** uneven observation effort; occurrence counts do not directly measure abundance or infection prevalence; coordinates may contain errors.
 
-## ECDC West Nile fever targets
+## ECDC West Nile fever annual targets
 
 - **Source:** [ECDC historical West Nile virus surveillance data](https://www.ecdc.europa.eu/en/west-nile-fever/surveillance-and-disease-data/historical), annual CSV files.
 - **Coverage:** 2022–2025; reported human cases in European regions.
 - **Download date:** 27 Octobre 2026.
 - **Processing:** harmonised columns, mapped selected GAUL codes to NUTS3 2021, summed human cases by region and year, and zero-filled missing eligible regions (`src/zoonotic_risk_prediction/yearly_poc/targets.py`). Switzerland (`CH`) and the UK (`UK`) are excluded because, although they have NUTS3 identifiers, they are not monitored by this ECDC source at that level.
 - **Limitations:** annual targets have no monthly resolution; reporting varies between countries; some region codes remain unmatched. Switzerland and the UK must not be interpreted as zero-case regions because absent ECDC monitoring is not a zero target. For eligible regions, a zero-filled missing row is still a POC assumption rather than direct proof of no infection.
+
+## ECDC West Nile fever monthly targets and human case history features
+
+- **Source:** ECDC, supplied following a private data request through the [EU/EEA surveillance data access process for third parties](https://www.ecdc.europa.eu/en/publications-data/access-eueea-surveillance-data-third-parties). Local source: `data/raw/human_monthly/final_targets.csv`; this is separate from the public annual CSV files above.
+- **Coverage:** the received file contains 3,559 aggregate rows from February 2010 to November 2026, with 26 reporting countries. Fields identify the reporting country, year, month, date variable used, place of infection and number of cases.
+- **Received date:** 9 December 2026.
+- **Processing:** normalised country and location codes; resolved places of infection to single NUTS3 2021 regions; excluded Switzerland (`CH`), the UK (`UK`) and Kosovo (`XK`), and unresolved, ambiguous or split locations. Replaced each `<5` count with a seeded random draw of 2 or 3 (`target_seed`, default 0), then summed counts by region and month. Filled absent eligible region-months with zero from January 2010 through the last source month, leaving later months null. Created monthly targets, prediction-origin counts (`current_human_count`) and target-relative history features (default `human_count_lag_12`), aligned to the configured forecast horizon (`src/zoonotic_risk_prediction/preprocessing/targets.py`).
+- **Limitations:** 2,970 source rows contain suppressed counts (`<5`); substituted values are estimates, not recovered case counts. Months use different date bases (`DateOfOnset`, `DateOfNotification`, `DateOfDiagnosis` or `DateUsedForStatistics`), which the pipeline groups together. Reporting practices, delays and incomplete coverage affect comparisons. Dropped locations can reduce totals. The pipeline uses the received snapshot and does not reconstruct what counts were available at each historical prediction date.
 
 ## Eurostat demographic data
 

@@ -19,9 +19,7 @@ In [PR #39][39], I aggregated observations by species, NUTS-3 region and month. 
 
 I built the [interactive Europe map][47] and replaced its demo predictions with model outputs. I added [monthly XGBoost forecasts, SHAP explanations and a tutorial][87], then [one-, two- and three-month horizons and rates per 100,000 residents][90] so users could compare regions of different sizes.
 
-The training exports lacked target months and forecast origin dates. I [recovered the dates from the feature tables](../frontend/README.md) and verified that the models reproduced the point and quantile predictions before enabling each horizon. I added [tests that reject mismatched exports](../tests/test_prepare_ui_run.py) and [browser tests](../frontend/tests/ui.spec.js) covering horizon changes, touch navigation and a bug where fractional predictions could disagree with the map legend.
-
-I built the [GitHub Pages version][92] so visitors could explore saved forecasts on a phone without installing the project. I reduced the map download size and tested it on my Mac, iPad and iPhone. The static site needs refreshed snapshots when forecasts change. Users still need the local Python app to run predictions on their own inputs.
+I built the [GitHub Pages version][92] so visitors could explore saved forecasts on a phone without installing the project. I reduced the map download size and tested it on my Mac, iPad and iPhone. The static site needs refreshed snapshots when forecasts change.
 
 ### Modelling and evaluation
 

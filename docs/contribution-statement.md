@@ -40,7 +40,7 @@ Each member confirms that the contributions above are accurate.
 
 | Member | Date | Signature or signed approval |
 |---|---|---|
-| Tanguy Vésy | | Pending personal approval |
+| Tanguy Vésy | 2027-01-02 | I, Tanguy Vésy, hereby confirm the accuracy of my contributions and voluntarily sign this statement. |
 
 [24]: https://github.com/BiGHT-Course-Projects/project-04-zoonotic-risk-prediction/pull/24
 [29]: https://github.com/BiGHT-Course-Projects/project-04-zoonotic-risk-prediction/pull/29
